@@ -1,15 +1,41 @@
+# Backend
 fastapi==0.115.12
 uvicorn[standard]==0.34.2
+python-multipart==0.0.20
+
+# Configuration and validation
 pydantic==2.11.5
 pydantic-settings==2.9.1
+python-dotenv==1.1.0
+email-validator==2.2.0
+
+# MongoDB
 motor==3.7.1
+pymongo==4.13.2
+
+# Authentication and security
 PyJWT==2.10.1
 argon2-cffi==23.1.0
+
+# HTTP clients
 httpx==0.28.1
+requests==2.32.4
+
+# AI and MCP
 groq==0.27.0
 mcp==1.9.4
+openai==1.86.0
+
+# Retry mechanism
+tenacity==9.1.2
+
+# Testing
 pytest==8.3.5
 pytest-asyncio==0.26.0
+pytest-cov==6.1.1
+
+# Code quality
 ruff==0.11.10
-email-validator==2.2.0
+
+# Timezone
 tzdata==2025.2

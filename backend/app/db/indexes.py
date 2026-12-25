@@ -1,0 +1,21 @@
+async def create_indexes(db) -> None:
+    await db.users.create_index("email", unique=True, sparse=True)
+    await db.users.create_index("eval_profile", sparse=True)
+    await db.eval_token_limits.create_index("expires_at", expireAfterSeconds=0)
+    await db.restaurants.create_index("id", unique=True)
+    await db.restaurants.create_index([("city", 1), ("is_open", 1), ("rating", -1)])
+    await db.dishes.create_index("id", unique=True)
+    await db.dishes.create_index([("restaurant_id", 1), ("price", 1)])
+    await db.dishes.create_index([("veg_type", 1), ("allergens", 1)])
+    await db.carts.create_index("user_id", unique=True)
+    await db.orders.create_index([("user_id", 1), ("created_at", -1)])
+    await db.orders.create_index("order_id", unique=True)
+    await db.orders.create_index([("status", 1), ("next_transition_at", 1)])
+    await db.conversation_sessions.create_index([("user_id", 1), ("updated_at", -1)])
+    await db.confirmations.create_index("confirmation_id", unique=True)
+    indexes = await db.confirmations.index_information()
+    if "expires_at_1" in indexes and "expireAfterSeconds" not in indexes["expires_at_1"]:
+        await db.command("collMod", "confirmations", index={"name": "expires_at_1", "expireAfterSeconds": 86400})
+    else:
+        await db.confirmations.create_index("expires_at", expireAfterSeconds=86400)
+    await db.order_events.create_index([("order_id", 1), ("at", 1)])
