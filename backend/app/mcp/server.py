@@ -3,7 +3,7 @@ import logging
 
 import jwt
 from bson import ObjectId
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictInt
 
 from app.core.security import decode_access_token
 from app.db.mongodb import get_db
@@ -83,20 +83,21 @@ def tool_failure(exc: Exception, fallback: str) -> ToolFailure:
     return error_result(fallback, "Unable to complete this operation.")
 
 
-@mcp.tool(name="search_restaurants", description="Search safe restaurants and matching dishes.")
+@mcp.tool(name="search_restaurants", description="Search safe restaurants and matching dishes. Use query only for a named dish or restaurant. Use min_spice_level=4 for spicy dishes, and leave query unset for general preferences.")
 async def search_restaurants(ctx: Context, query: str | None = None, city: str | None = None,
                              cuisine: str | None = None, diet: str | None = None,
                              excluded_allergens: list[str] | None = None, max_price: int | None = None,
                              budget: int | None = None, min_rating: float | None = None,
                              max_eta: int | None = None, spice_level: int | None = None,
-                             open_status: bool | None = None, limit: int = 20, offset: int = 0) -> ToolResult:
+                             open_status: bool | None = None, limit: int = 20, offset: int = 0,
+                             min_spice_level: int | None = None) -> ToolResult:
     try:
         user_id = authenticated_user_id(ctx)
         return ToolSuccess(data=await CommerceService(get_db()).search_restaurants(
             user_id, city=city, cuisine=cuisine, query=query, diet=diet,
             excluded_allergens=excluded_allergens, max_price=max_price, budget=budget,
             min_rating=min_rating, max_eta=max_eta, spice_level=spice_level,
-            open_status=open_status, limit=limit, offset=offset))
+            open_status=open_status, limit=limit, offset=offset, min_spice_level=min_spice_level))
     except Exception as exc:
         return tool_failure(exc, "SEARCH_FAILED")
 
@@ -105,12 +106,14 @@ async def search_restaurants(ctx: Context, query: str | None = None, city: str |
 async def get_menu(ctx: Context, restaurant_id: str, query: str | None = None,
                    diet: str | None = None, excluded_allergens: list[str] | None = None,
                    max_price: int | None = None, spice_level: int | None = None,
+                   budget: int | None = None, max_eta: int | None = None,
                    limit: int = 100, offset: int = 0) -> ToolResult:
     try:
         user_id = authenticated_user_id(ctx)
         return ToolSuccess(data=await CommerceService(get_db()).get_menu(
             restaurant_id, diet=diet, excluded_allergens=excluded_allergens, query=query,
-            max_price=max_price, spice_level=spice_level, limit=limit, offset=offset, user_id=user_id))
+            max_price=max_price, spice_level=spice_level, limit=limit, offset=offset, user_id=user_id,
+            budget=budget, max_eta=max_eta))
     except LookupError:
         return error_result("RESTAURANT_NOT_FOUND", "Restaurant not found")
     except Exception as exc:
@@ -118,7 +121,7 @@ async def get_menu(ctx: Context, restaurant_id: str, query: str | None = None,
 
 
 @mcp.tool(name="add_to_cart", description="Add a validated dish to the authenticated user's cart.")
-async def add_to_cart(ctx: Context, dish_id: str, quantity: int = 1,
+async def add_to_cart(ctx: Context, dish_id: str, quantity: StrictInt = 1,
                       diet: str | None = None, excluded_allergens: list[str] | None = None,
                       budget: int | None = None, max_eta: int | None = None) -> ToolResult:
     try:
@@ -180,7 +183,7 @@ async def cancel_order(ctx: Context, order_id: str, reason: str | None = None) -
 
 
 @mcp.tool(name="update_cart_item", description="Update a cart item quantity.")
-async def update_cart_item(ctx: Context, item_id: str, quantity: int,
+async def update_cart_item(ctx: Context, item_id: str, quantity: StrictInt,
                            diet: str | None = None, excluded_allergens: list[str] | None = None,
                            budget: int | None = None, max_eta: int | None = None) -> ToolResult:
     try:

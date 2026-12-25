@@ -96,4 +96,5 @@ async def stream_order(order_id: str, user_id: str = Depends(get_current_user),
             await asyncio.sleep(3)
             order = await service.track_order(user_id, order_id)
 
-    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

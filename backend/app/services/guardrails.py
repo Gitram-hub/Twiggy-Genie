@@ -73,6 +73,7 @@ def validate_diet_allergens(profile: dict, dish: dict) -> tuple[bool, list[str]]
     metadata = dish.get("allergens")
     if excluded and (
         not isinstance(metadata, list) or any(not isinstance(a, str) for a in metadata)
+        or ("egg" in excluded and veg_type == "egg")
         or excluded.intersection(normalize_allergen(a) for a in metadata)
     ):
         violations.append("allergen")

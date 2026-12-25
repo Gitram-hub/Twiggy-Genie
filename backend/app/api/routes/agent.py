@@ -9,7 +9,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.agent.loop import run_agent
+from app.agent.loop import exception_types, run_agent
 from app.api.dependencies import get_current_user
 from app.core.config import get_settings
 from app.db.mongodb import get_db
@@ -34,7 +34,7 @@ async def chat(
     if not payload.message.strip():
         raise HTTPException(422, "Message is empty")
     if not get_settings().groq_api_key:
-        raise HTTPException(503, "Genie is unavailable")
+        raise HTTPException(503, "Chatbot is unavailable")
     collection = get_db().conversation_sessions
     session_id = payload.session_id or uuid4().hex
     owner = {"_id": session_id, "user_id": user_id}
@@ -47,10 +47,21 @@ async def chat(
     async def execute(emit):
         lock = uuid4().hex
         state = await collection.find_one_and_update(
-            {**owner, "$or": [{"lease": {"$exists": False}}, {"lease_until": {"$lte": datetime.now(timezone.utc)}}]},
-            {"$set": {"lease": lock, "lease_until": datetime.now(timezone.utc) + timedelta(
-                seconds=get_settings().agent_timeout_seconds + 30
-            )}, "$unset": {"pending": ""}},
+            {
+                **owner,
+                "$or": [
+                    {"lease": {"$exists": False}},
+                    {"lease_until": {"$lte": datetime.now(timezone.utc)}},
+                ],
+            },
+            {
+                "$set": {
+                    "lease": lock,
+                    "lease_until": datetime.now(timezone.utc)
+                    + timedelta(seconds=get_settings().agent_timeout_seconds + 30),
+                },
+                "$unset": {"pending": ""},
+            },
         )
         if state is None:
             raise HTTPException(409, "Conversation already processing a message")
@@ -58,26 +69,70 @@ async def chat(
         async def save_progress(turns, restrictions):
             await collection.update_one(
                 {**owner, "lease": lock},
-                {"$set": {"turns": turns, "restrictions": restrictions, "updated_at": datetime.now(timezone.utc)}},
+                {
+                    "$set": {
+                        "turns": turns,
+                        "restrictions": restrictions,
+                        "updated_at": datetime.now(timezone.utc),
+                    }
+                },
+            )
+
+        async def save_preview(pending):
+            await collection.update_one(
+                {**owner, "lease": lock}, {"$set": {"pending": pending}}
             )
 
         try:
             output, turns, pending, restrictions = await run_agent(
-                payload.message.strip(), authorization, state, emit, save_progress,
+                payload.message.strip(),
+                authorization,
+                state,
+                emit,
+                save_progress,
+                save_preview,
             )
             await collection.update_one(
                 {**owner, "lease": lock},
-                {"$set": {"turns": turns, "pending": pending, "restrictions": restrictions, "updated_at": datetime.now(timezone.utc)}},
+                {
+                    "$set": {
+                        "turns": turns,
+                        "pending": pending,
+                        "restrictions": restrictions,
+                        "updated_at": datetime.now(timezone.utc),
+                    }
+                },
             )
             return {**output, "session_id": session_id}
         except Exception as exc:
-            logger.warning("agent_failed request=%s session=%s error_type=%s",
-                           request.state.request_id, session_id, type(exc).__name__)
-            raise HTTPException(502, "Genie could not complete the request") from exc
+            types = exception_types(exc)
+            logger.warning(
+                "agent_failed request=%s session=%s error_type=%s",
+                request.state.request_id,
+                session_id,
+                types,
+            )
+            if "RateLimitError" in types:
+                raise HTTPException(
+                    429,
+                    "Chatbot is still busy. Would you like to check your cart or try a shorter request in a moment?",
+                ) from exc
+            if "TimeoutError" in types:
+                raise HTTPException(
+                    504,
+                    "This request took too long. Would you like to check your cart or narrow down your request?",
+                ) from exc
+            raise HTTPException(
+                502,
+                "Chatbot lost its connection before finishing. Would you like to check your cart or your latest order?",
+            ) from exc
         finally:
-            await collection.update_one({**owner, "lease": lock}, {"$unset": {"lease": "", "lease_until": ""}})
+            await collection.update_one(
+                {**owner, "lease": lock}, {"$unset": {"lease": "", "lease_until": ""}}
+            )
 
     if not payload.stream:
+
         async def ignore(event, data):
             pass
 
@@ -95,13 +150,22 @@ async def chat(
             except HTTPException as exc:
                 await emit("error", {"message": exc.detail})
             except Exception:
-                await emit("error", {"message": "Genie could not complete the request"})
+                await emit(
+                    "error",
+                    {
+                        "message": "The chat was interrupted. Would you like to check your cart or your latest order?"
+                    },
+                )
 
         task = asyncio.create_task(produce())
         try:
             yield f"event: session\ndata: {json.dumps({'session_id': session_id})}\n\n"
             while True:
-                event, data = await queue.get()
+                try:
+                    event, data = await asyncio.wait_for(queue.get(), timeout=8)
+                except TimeoutError:
+                    yield ": keep-alive\n\n"
+                    continue
                 yield f"event: {event}\ndata: {json.dumps(jsonable_encoder(data))}\n\n"
                 if event in {"result", "error"}:
                     break
@@ -110,4 +174,8 @@ async def chat(
                 task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
-    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

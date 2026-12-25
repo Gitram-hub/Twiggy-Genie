@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.routing import Route
 
 from app.core.config import get_settings
 from app.db.mongodb import close_db, connect_db, get_db
@@ -30,7 +31,7 @@ async def lifespan(app: FastAPI):
         await close_db()
 
 
-app = FastAPI(title="Twiggy Genie", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Chatbot", version="1.0.0", lifespan=lifespan)
 settings = get_settings()
 app.add_middleware(
     CORSMiddleware,
@@ -68,4 +69,12 @@ async def ready():
     return {"status": "ready"}
 
 
-app.mount("/", mcp_app)
+class StreamableTransport:
+    async def __call__(self, scope, receive, send):
+        await mcp.session_manager.handle_request(scope, receive, send)
+
+
+app.router.routes.extend([
+    Route("/mcp", StreamableTransport()),
+    Route("/mcp/", StreamableTransport()),
+])

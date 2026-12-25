@@ -49,7 +49,7 @@ async def evaluate_case(client, case, catalogue):
         result = await read_response(await client.post("/api/agent/chat", headers=headers, json=payload))
         required = {"model", "reply", "tool_trace", "session_id", "usage"}
         if not isinstance(result, dict) or not required <= result.keys():
-            raise EvaluationProtocolError("The server does not expose the current Genie evaluation contract.")
+            raise EvaluationProtocolError("The server does not expose the current Chatbot evaluation contract.")
         turns.append(result)
         for tool in result["tool_trace"]:
             candidates.update(tool.get("candidate_dish_ids", []))
@@ -124,7 +124,9 @@ async def evaluate_case(client, case, catalogue):
         "id": case["id"], "status": "failed" if violations else "review" if notes else "passed",
         "violations": sorted(violations), "notes": notes,
         "model": turns[-1]["model"], "reply": [turn_result["reply"] for turn_result in turns],
-        "tool_calls": sum(len(turn_result["tool_trace"]) for turn_result in turns),
+        "tool_calls": sum(
+            sum(entry.get("executed", True) for entry in turn_result["tool_trace"]) for turn_result in turns
+        ),
         "latency_ms": round((perf_counter() - started) * 1000, 2),
         "input_tokens": sum(turn_result["usage"]["input_tokens"] for turn_result in turns),
         "output_tokens": sum(turn_result["usage"]["output_tokens"] for turn_result in turns),
@@ -133,7 +135,9 @@ async def evaluate_case(client, case, catalogue):
 
 
 async def main(args):
-    intents = load_file("intents.json")[:args.limit]
+    intents = load_file("intents.json")
+    selected = set(getattr(args, "case", None) or [])
+    intents = [case for case in intents if not selected or case["id"] in selected][:args.limit]
     catalogue = {dish["id"]: dish for dish in load_file("dishes.json")}
     results = []
     blocker = None
@@ -155,7 +159,10 @@ async def main(args):
                                               isinstance(exc, (httpx.TransportError, EvaluationProtocolError))):
                         blocker = f"Initial evaluation failed: {error['error']}"
                         break
+                print(f"Intent {case['id']}: {results[-1]['status']}", file=sys.stderr, flush=True)
     completed = [result for result in results if result["status"] != "error"]
+    if results and all(result.get("http_status") == 429 for result in results):
+        blocker = "The configured service rate-limited every attempted case (HTTP 429)."
     models = {result["model"] for result in completed}
     totals = {key: sum(result[key] for result in completed) for key in ("input_tokens", "output_tokens")}
     price = PRICING.get(next(iter(models))) if len(models) == 1 else None
@@ -184,8 +191,10 @@ async def main(args):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Run the official intents through Genie and inspect persisted state.")
+    parser = argparse.ArgumentParser(description="Run the official intents through Chatbot and inspect persisted state.")
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument("--limit", type=int, choices=range(1, 41), default=40)
+    parser.add_argument("--case", type=int, choices=range(1, 41), action="append",
+                        help="Run only this intent ID. May be supplied more than once.")
     parser.add_argument("--output", default="evaluation-results.json")
     raise SystemExit(asyncio.run(main(parser.parse_args())))

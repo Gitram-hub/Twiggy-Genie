@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 import asyncio
 import json
 
@@ -14,15 +14,16 @@ MANDATORY = {
 
 async def main(base_url):
     async with httpx.AsyncClient(base_url=base_url) as client:
-        async def create_user():
+        async def create_user(budget=500):
             response = await client.post(
                 "/api/eval/token",
-                json={"diet": "veg", "allergens": ["peanuts"], "city": "Bangalore", "budget": 500},
+                json={"diet": "veg", "allergens": ["peanuts"], "city": "Bangalore", "budget": budget},
             )
             response.raise_for_status()
             return {"Authorization": f"Bearer {response.json()['token']}"}
 
         owner, outsider = await create_user(), await create_user()
+        high_value_user = await create_user(budget=None)
     mcp_url = base_url.rstrip("/") + "/mcp"
     async with (
         streamablehttp_client(mcp_url, headers=owner) as (r1, w1, _),
@@ -77,8 +78,19 @@ async def main(base_url):
         tracked = await success(first, "track_order", order_id=order_id)
         assert tracked["status_history"][0]["status"] == "PLACED"
         assert (await success(first, "cancel_order", order_id=order_id))["status"] == "CANCELLED"
+        async with streamablehttp_client(mcp_url, headers=high_value_user) as (reader, writer, _):
+            async with ClientSession(reader, writer) as high_value:
+                await high_value.initialize()
+                await success(high_value, "add_to_cart", dish_id=dish["id"], quantity=20)
+                high_preview = await success(high_value, "preview_order")
+                assert high_preview["final_payable"] > 2000 and high_preview["requires_additional_confirmation"]
+                approval_args = {"confirmation_id": high_preview["confirmation_id"]}
+                await reject(high_value, "place_order", "HIGH_VALUE_APPROVAL_REQUIRED", **approval_args)
+                await success(high_value, "place_order", high_value_approved=True, **approval_args)
+
         print(json.dumps({"tools_discovered": len(names), "concurrent_order_count": len(winners),
-                          "cross_user_access_blocked": True, "replay_blocked": True, "status": "CANCELLED"}))
+                          "cross_user_access_blocked": True, "replay_blocked": True,
+                          "high_value_approval_required": True, "status": "CANCELLED"}))
 
 
 if __name__ == "__main__":

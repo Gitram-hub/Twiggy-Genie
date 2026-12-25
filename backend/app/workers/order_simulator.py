@@ -1,5 +1,8 @@
 import asyncio
+import logging
 from datetime import datetime, timedelta, timezone
+
+from pymongo.errors import PyMongoError
 
 from app.core.config import get_settings
 from app.db.mongodb import connect_db, close_db, get_db
@@ -11,6 +14,7 @@ TRANSITIONS = {
     "PREPARING": "OUT_FOR_DELIVERY",
     "OUT_FOR_DELIVERY": "DELIVERED",
 }
+logger = logging.getLogger(__name__)
 
 
 async def run_once():
@@ -46,8 +50,13 @@ async def main():
     await connect_db()
     try:
         while True:
-            await run_once()
-            await asyncio.sleep(1)
+            try:
+                await run_once()
+            except PyMongoError as exc:
+                logger.warning("order_simulator_retry error_type=%s", type(exc).__name__)
+                await asyncio.sleep(5)
+            else:
+                await asyncio.sleep(1)
     finally:
         await close_db()
 

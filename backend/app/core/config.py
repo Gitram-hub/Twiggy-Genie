@@ -9,7 +9,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore", hide_input_in_errors=True)
 
     mongodb_uri: str = "mongodb://127.0.0.1:27017/?replicaSet=rs0"
     mongodb_db: str = Field(default="twiggy_genie", validation_alias=AliasChoices("MONGODB_DB", "MONGODB_DATABASE"))
@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     access_token_minutes: int = 30
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
+    groq_fallback_model: str = ""
     mcp_server_url: str = "http://127.0.0.1:8000/mcp"
     max_agent_iterations: int = Field(default=10, ge=1, le=30)
     max_agent_tool_calls: int = Field(default=20, ge=1, le=100)

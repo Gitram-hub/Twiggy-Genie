@@ -1,0 +1,68 @@
+services:
+  mongodb:
+    image: mongo:7
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongodb-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mongo-init:
+    image: mongo:7
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    restart: "no"
+    entrypoint: ["bash", "-c", "mongosh mongodb://mongodb:27017 --eval 'try { rs.status().ok } catch(e) { rs.initiate({_id:\"rs0\",members:[{_id:0,host:\"mongodb:27017\"}]}) }'"]
+
+  backend:
+    build: ./backend
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/twiggy_genie?replicaSet=rs0
+      MONGODB_DB: twiggy_genie
+      JWT_SECRET: ${JWT_SECRET:-development-only-change-me}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GROQ_FALLBACK_MODEL: ${GROQ_FALLBACK_MODEL:-}
+      MCP_SERVER_URL: http://127.0.0.1:8000/mcp
+    ports:
+      - "8000:8000"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+  seed:
+    build: ./backend
+    command: ["python", "scripts/seed_database.py"]
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/twiggy_genie?replicaSet=rs0
+      MONGODB_DB: twiggy_genie
+    volumes:
+      - ./twiggy_genie_v1:/twiggy_genie_v1:ro
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.workers.order_simulator"]
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/twiggy_genie?replicaSet=rs0
+      MONGODB_DB: twiggy_genie
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  mongodb-data:

@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 from datetime import datetime, timedelta, timezone
 import socket
 
@@ -45,19 +45,32 @@ async def test_real_streamable_http_discovery_and_bearer_isolation(monkeypatch):
                     await asyncio.sleep(0.01)
                 ids = ("000000000000000000000001", "000000000000000000000002")
                 for user_id in ids:
-                    async with connect_mcp(f"Bearer {create_access_token(user_id)}", settings) as session:
+                    async with connect_mcp(
+                        f"Bearer {create_access_token(user_id)}", settings
+                    ) as session:
                         tools, validators = await discover(session)
                         assert len(tools) == 13
-                        assert validators["add_to_cart"].is_valid({"dish_id": "D0001", "quantity": 2})
-                        assert not validators["add_to_cart"].is_valid({"dish_id": "D0001", "quantity": True})
-                        assert not validators["add_to_cart"].is_valid({"dish_id": "D0001", "user_id": ids[1]})
-                        assert unpack_result(await session.call_tool("view_cart"))["data"]["items"] == [
-                            {"item_id": user_id}
-                        ]
+                        assert validators["add_to_cart"].is_valid(
+                            {"dish_id": "D0001", "quantity": 2}
+                        )
+                        assert not validators["add_to_cart"].is_valid(
+                            {"dish_id": "D0001", "quantity": True}
+                        )
+                        assert not validators["add_to_cart"].is_valid(
+                            {"dish_id": "D0001", "user_id": ids[1]}
+                        )
+                        assert unpack_result(await session.call_tool("view_cart"))[
+                            "data"
+                        ]["items"] == [{"item_id": user_id}]
                 now = datetime.now(timezone.utc)
                 expired = jwt.encode(
-                    {"sub": ids[0], "iat": now - timedelta(minutes=2), "exp": now - timedelta(minutes=1)},
-                    settings.jwt_secret, algorithm=settings.jwt_algorithm,
+                    {
+                        "sub": ids[0],
+                        "iat": now - timedelta(minutes=2),
+                        "exp": now - timedelta(minutes=1),
+                    },
+                    settings.jwt_secret,
+                    algorithm=settings.jwt_algorithm,
                 )
                 for header, code in (
                     ("", "MISSING_BEARER_TOKEN"),
@@ -65,7 +78,12 @@ async def test_real_streamable_http_discovery_and_bearer_isolation(monkeypatch):
                     (f"Bearer {expired}", "INVALID_BEARER_TOKEN"),
                 ):
                     async with connect_mcp(header, settings) as session:
-                        assert unpack_result(await session.call_tool("view_cart"))["error"]["code"] == code
+                        assert (
+                            unpack_result(await session.call_tool("view_cart"))[
+                                "error"
+                            ]["code"]
+                            == code
+                        )
                 async with httpx.AsyncClient(base_url=url) as client:
                     assert (await client.get("/api/cart")).status_code == 401
         finally:
@@ -82,6 +100,7 @@ def test_turn_approval_requires_unexpired_preview_and_exact_language():
     assert not approval("Confirm the order", {**pending, "second_approval": True})
     assert approval("Confirm high-value order", {**pending, "second_approval": True})
 
+
 @pytest.mark.asyncio
 async def test_model_tool_selection_and_execution_policy(monkeypatch):
     from contextlib import asynccontextmanager
@@ -91,7 +110,11 @@ async def test_model_tool_selection_and_execution_policy(monkeypatch):
     from app.agent.tool_schema import ToolSchema
 
     def call(call_id, name, arguments):
-        return {"id": call_id, "type": "function", "function": {"name": name, "arguments": arguments}}
+        return {
+            "id": call_id,
+            "type": "function",
+            "function": {"name": name, "arguments": arguments},
+        }
 
     calls = [
         call("one", "place_order", '{"confirmation_id":"guessed"}'),
@@ -100,17 +123,38 @@ async def test_model_tool_selection_and_execution_policy(monkeypatch):
         call("four", "add_to_cart", '{"dish_id":"D0001","quantity":2,"budget":9999}'),
         call("five", "add_to_cart", '{"budget":9999,"quantity":2,"dish_id":"D0001"}'),
     ]
-    completions = iter([
-        SimpleNamespace(tool_calls=calls, finish_reason="tool_calls", content=None),
-        SimpleNamespace(tool_calls=[], finish_reason="stop", content="Added two items."),
-    ])
+    completions = iter(
+        [
+            SimpleNamespace(tool_calls=calls, finish_reason="tool_calls", content=None),
+            SimpleNamespace(
+                tool_calls=[], finish_reason="stop", content="Added two items."
+            ),
+        ]
+    )
     executed = []
     streamed = []
 
     class Session:
         async def call_tool(self, name, arguments):
             executed.append((name, arguments))
-            return SimpleNamespace(isError=False, structuredContent={"ok": True, "data": {"items": [], "total": 0}})
+            if name == "get_user_preferences":
+                return SimpleNamespace(
+                    isError=False,
+                    structuredContent={
+                        "ok": True,
+                        "data": {"city": "Bengaluru", "email": "private@example.test"},
+                    },
+                )
+            value = {"items": [{"dish_id": "D0001"}], "total": 200}
+            if name == "preview_order":
+                value = {
+                    "confirmation_id": "test-preview",
+                    "confirmation_expires_at": "2099-01-01T00:00:00+00:00",
+                    "requires_additional_confirmation": False,
+                }
+            return SimpleNamespace(
+                isError=False, structuredContent={"ok": True, "data": value}
+            )
 
     @asynccontextmanager
     async def connect(*args, **kwargs):
@@ -120,20 +164,64 @@ async def test_model_tool_selection_and_execution_policy(monkeypatch):
         string = {"type": "string"}
         integer = {"type": "integer"}
         return [], {
-            "place_order": ToolSchema({"type": "object", "properties": {"confirmation_id": string}}),
-            "add_to_cart": ToolSchema({"type": "object", "properties": {
-                "dish_id": string, "quantity": integer, "budget": integer,
-            }}),
+            "get_user_preferences": ToolSchema({"type": "object", "properties": {}}),
+            "preview_order": ToolSchema(
+                {"type": "object", "properties": {"budget": integer}}
+            ),
+            "place_order": ToolSchema(
+                {"type": "object", "properties": {"confirmation_id": string}}
+            ),
+            "add_to_cart": ToolSchema(
+                {
+                    "type": "object",
+                    "properties": {
+                        "dish_id": string,
+                        "quantity": integer,
+                        "budget": integer,
+                    },
+                }
+            ),
         }
 
-    async def extraction(*args):
+    async def extraction(llm, settings, *args):
+        if settings.groq_model == "primary-test-model":
+            import httpx
+            from openai import RateLimitError
+
+            raise RateLimitError(
+                "limited",
+                response=httpx.Response(
+                    429, request=httpx.Request("POST", "https://example.test")
+                ),
+                body=None,
+            )
+        assert settings.groq_model == "fallback-test-model"
+        args[-1]["_prepare_checkout"] = True
         return loop.Restrictions(budget=300)
 
+    retried_after_cart = False
+
     async def completion(llm, settings, messages, *args):
+        nonlocal retried_after_cart
+        assert settings.groq_model == "fallback-test-model"
+        assert any("Bengaluru" in str(message) for message in messages)
+        assert all("private@example.test" not in str(message) for message in messages)
+        if (
+            any(message["role"] == "tool" for message in messages)
+            and not retried_after_cart
+        ):
+            retried_after_cart = True
+            raise loop.IncompleteModelResponse()
         result = next(completions)
         if result.finish_reason == "stop":
             results = [item for item in messages if item["role"] == "tool"]
-            assert [item["tool_call_id"] for item in results] == ["one", "two", "three", "four", "five"]
+            assert [item["tool_call_id"] for item in results] == [
+                "one",
+                "two",
+                "three",
+                "four",
+                "five",
+            ]
         return result
 
     async def emit(event, data):
@@ -143,15 +231,87 @@ async def test_model_tool_selection_and_execution_policy(monkeypatch):
         pass
 
     monkeypatch.setattr(loop, "connect_mcp", connect)
-    monkeypatch.setattr(loop, "AsyncOpenAI", connect)
+    monkeypatch.setattr(loop, "groq_client", connect)
     monkeypatch.setattr(loop, "discover", discovery)
     monkeypatch.setattr(loop, "extract_restrictions", extraction)
     monkeypatch.setattr(loop, "stream_completion", completion)
-    output, turns, pending, restrictions = await loop.run_agent("Add two", "Bearer test", {}, emit, save)
-    assert executed == [("add_to_cart", {"dish_id": "D0001", "quantity": 2, "budget": 300})]
+    settings = get_settings().model_copy(
+        update={
+            "groq_model": "primary-test-model",
+            "groq_fallback_model": "fallback-test-model",
+        }
+    )
+    monkeypatch.setattr(loop, "get_settings", lambda: settings)
+    output, turns, pending, restrictions = await loop.run_agent(
+        "Add two", "Bearer test", {}, emit, save
+    )
+    assert executed == [
+        ("get_user_preferences", {}),
+        ("add_to_cart", {"dish_id": "D0001", "quantity": 2, "budget": 300}),
+        ("preview_order", {"budget": 300}),
+    ]
     assert [entry.get("code") for entry in output["tool_trace"]] == [
-        "EXPLICIT_APPROVAL_REQUIRED", "INVALID_TOOL_ARGUMENTS", "UNKNOWN_TOOL", None, "DUPLICATE_TOOL_CALL",
+        None,
+        "EXPLICIT_APPROVAL_REQUIRED",
+        "INVALID_TOOL_ARGUMENTS",
+        "UNKNOWN_TOOL",
+        None,
+        "DUPLICATE_TOOL_CALL",
+        None,
     ]
     assert turns[0][-1]["content"] == "Added two items."
-    assert restrictions["budget"] == 300 and pending is None
-    assert streamed.count("tool_started") == 1
+    assert output["model"] == "fallback-test-model"
+    assert retried_after_cart
+    assert restrictions["budget"] == 300 and pending["id"] == "test-preview"
+    assert "confirmation_id" not in output["preview"]
+    assert streamed.count("tool_started") == 3
+    assert streamed.count("status") == 3
+
+    completions = iter(
+        [
+            SimpleNamespace(
+                tool_calls=[
+                    call(
+                        "approved",
+                        "place_order",
+                        '{"confirmation_id":"approved_preview"}',
+                    )
+                ],
+                finish_reason="tool_calls",
+                content=None,
+            ),
+            SimpleNamespace(
+                tool_calls=[], finish_reason="stop", content="Placed the order."
+            ),
+        ]
+    )
+    expires_at = (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()
+
+    async def approved_completion(llm, settings, messages, *args):
+        assert all(
+            "private-confirmation-token" not in str(message) for message in messages
+        )
+        return next(completions)
+
+    monkeypatch.setattr(loop, "stream_completion", approved_completion)
+    state = {
+        "pending": {
+            "id": "private-confirmation-token",
+            "expires_at": expires_at,
+            "high_value": True,
+            "second_approval": True,
+        }
+    }
+    output, _, pending, _ = await loop.run_agent(
+        "Confirm high-value order",
+        "Bearer test",
+        state,
+        emit,
+        save,
+    )
+    assert executed[-1] == (
+        "place_order",
+        {"confirmation_id": "private-confirmation-token", "high_value_approved": True},
+    )
+    assert output["tool_trace"][-1]["arguments"] == {"high_value_approved": True}
+    assert pending is None

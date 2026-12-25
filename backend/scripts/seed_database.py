@@ -63,7 +63,7 @@ async def seed() -> bool:
                 file=sys.stderr,
             )
         else:
-            print(f"MongoDB operation failed: {exc}", file=sys.stderr)
+            print(f"MongoDB operation failed (code {exc.code}).", file=sys.stderr)
         return False
     except ServerSelectionTimeoutError:
         print(
@@ -79,7 +79,7 @@ async def seed() -> bool:
         print(f"Seed data file is missing: {exc.filename}", file=sys.stderr)
         return False
     except PyMongoError as exc:
-        print(f"MongoDB error: {exc}", file=sys.stderr)
+        print(f"MongoDB error: {type(exc).__name__}", file=sys.stderr)
         return False
     finally:
         await close_db()

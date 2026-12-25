@@ -1,1 +1,1 @@
-﻿"""Genie's Groq and MCP orchestration."""
+"""Chatbot Groq and MCP orchestration."""

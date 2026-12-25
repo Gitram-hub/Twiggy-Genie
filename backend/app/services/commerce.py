@@ -1,7 +1,6 @@
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from math import ceil
 
 from bson import ObjectId
 from pymongo import ReturnDocument
@@ -31,7 +30,8 @@ class CommerceService:
                                  excluded_allergens: list[str] | None = None, max_price: int | None = None,
                                  budget: int | None = None, min_rating: float | None = None,
                                  max_eta: int | None = None, spice_level: int | None = None,
-                                 open_status: bool | None = None, limit: int = 20, offset: int = 0) -> dict:
+                                 open_status: bool | None = None, limit: int = 20, offset: int = 0,
+                                 min_spice_level: int | None = None) -> dict:
         user = await self.db.users.find_one({"_id": ObjectId(user_id)})
         profile = user or {}
         city = city or profile.get("city")
@@ -63,6 +63,8 @@ class CommerceService:
                 dish_filter["price"] = {"$lte": max_price}
             if spice_level is not None:
                 dish_filter["spice_level"] = spice_level
+            elif min_spice_level is not None:
+                dish_filter["spice_level"] = {"$gte": min_spice_level}
             if query and not any(query.casefold() in restaurant[key].casefold() for key in ("name", "cuisine")):
                 dish_filter["name"] = {"$regex": re.escape(query), "$options": "i"}
             travel, fallback = travel_minutes(restaurant, profile)
@@ -90,13 +92,14 @@ class CommerceService:
     @staticmethod
     def _totals(subtotal):
         fee = 49 if 0 < subtotal < 499 else 0
-        taxes = ceil(subtotal * 0.05)
+        taxes = (subtotal + 19) // 20
         return fee, taxes, subtotal + fee + taxes
 
     async def get_menu(self, restaurant_id: str, diet: str | None = None,
                        excluded_allergens: list[str] | None = None, query: str | None = None,
                        max_price: int | None = None, spice_level: int | None = None,
-                       limit: int = 100, offset: int = 0, user_id: str | None = None) -> dict:
+                       limit: int = 100, offset: int = 0, user_id: str | None = None,
+                       budget: int | None = None, max_eta: int | None = None) -> dict:
         restaurant = await self.db.restaurants.find_one({"id": restaurant_id})
         if not restaurant:
             raise LookupError("RESTAURANT_NOT_FOUND")
@@ -113,10 +116,22 @@ class CommerceService:
             dish_filter["price"] = {"$lte": max_price}
         if spice_level is not None:
             dish_filter["spice_level"] = spice_level
-        cursor = self.db.dishes.find(dish_filter).sort([("rating", -1), ("price", 1)]).skip(offset).limit(limit)
-        dishes = await cursor.to_list(length=limit)
+        cursor = self.db.dishes.find(dish_filter).sort([("rating", -1), ("price", 1), ("id", 1)])
+        effective_budget = min(
+            (value for value in (budget, profile.get("budget")) if value is not None), default=None
+        )
+        travel, fallback = travel_minutes(restaurant, profile)
         items = []
-        for dish in dishes:
+        matching = 0
+        async for dish in cursor:
+            eta = dish["prep_minutes"] + travel
+            if max_eta is not None and eta > max_eta:
+                continue
+            if effective_budget is not None and self._totals(dish["price"])[2] > effective_budget:
+                continue
+            matching += 1
+            if matching <= offset:
+                continue
             safe_profile = {**profile, "requested_diet": diet, "allergens": list(allergens)}
             safe, violations = validate_diet_allergens(safe_profile, dish)
             item = public_id(dish)
@@ -126,11 +141,13 @@ class CommerceService:
                 "closed" if not is_open_now(restaurant) else
                 "unavailable" if dish.get("available") is False else "available"
             )
-            travel, fallback = travel_minutes(restaurant, profile)
-            item["eta_minutes"] = dish["prep_minutes"] + travel
+            item["eta_minutes"] = eta
             item["eta_uses_fallback"] = fallback
             items.append(item)
-        return {"restaurant": public_id(restaurant), "dishes": items, "count": len(items)}
+            if len(items) >= limit:
+                break
+        return {"restaurant": public_id(restaurant), "dishes": items, "count": len(items),
+                "offset": offset, "limit": limit}
 
     async def view_cart(self, user_id: str) -> dict:
         cart = await self._get_cart(user_id)
@@ -273,10 +290,9 @@ class CommerceService:
             raise ValueError("CART_EMPTY")
         snapshot = await self._validate_cart(user_id, cart, restrictions=restrictions)
         confirmation_id = secrets.token_urlsafe(32)
-        confirmation_hash = confirmation_id
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=get_settings().confirmation_minutes)
         await self.db.confirmations.insert_one({
-            "confirmation_id": confirmation_hash,
+            "confirmation_id": confirmation_id,
             "user_id": user_id,
             "cart_version": cart["version"],
             "cart_snapshot": snapshot,
