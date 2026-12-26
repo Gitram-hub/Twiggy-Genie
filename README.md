@@ -1,186 +1,238 @@
 # Twiggy Genie
 
-Twiggy is a food ordering app for the India AI Open challenge. The React chat sends natural-language turns to Genie, which uses Groq and the official Python MCP client. External MCP clients and Genie share the FastMCP tools and FastAPI's MongoDB-backed commerce service.
+**India AI Open · Round 2 · AI Engineer (Build)**
 
-## Run locally
+Twiggy Genie is a simulated food-ordering app. Users describe a meal in chat, see catalogue-backed recommendations, approve an order preview and track delivery. Genie and external MCP clients share the same commerce tools and service rules. The app simulates fulfilment and does not collect payment or dispatch food.
 
-Use Python 3.12, Node.js 20 or later, and a MongoDB replica set that supports transactions. Use a dedicated database for synthetic tests. Copy `.env.example` to `backend/.env` for a local Python run and configure the connection and Groq key. Keep both the JWT secret and Groq key private.
+The project turns natural-language requests into verifiable commerce actions, enforces diet and checkout rules in code, and surfaces the evidence behind dish selections and order states.
+
+| Layer | Technology |
+| --- | --- |
+| Web | React 19, Vite 6, React Router, TanStack Query, Inter and CSS |
+| API and tools | Python 3.12, FastAPI, Uvicorn, Pydantic, official Python MCP SDK and FastMCP Streamable HTTP |
+| Genie | Groq Chat Completions through the OpenAI-compatible client, tool calling, JSON and server-sent events (SSE) |
+| Persistence and identity | MongoDB replica set, Motor/PyMongo, Argon2 and signed bearer JWTs |
+| Packaging and checks | Docker Compose, Nginx, pytest, Ruff, Vitest, Testing Library and ESLint |
+
+The [Twiggy Genie v1 dataset](twiggy_genie_v1/README.md) contains 120 restaurants, 3,000 dishes across six Indian cities and 40 evaluation intents. Seeding preserves the original identifiers. See [Architecture](ARCHITECTURE.md) for the REST inventory, data models and transaction boundaries.
+
+## Feature status
+
+The requirement labels describe the implementation. The bundled dataset notes establish the M6 minimum and reference `get_menu` and `add_to_cart`. The full organizer brief was unavailable, so exact rubric and contract parity remain open.
+
+| Scope | Status | Evidence and scope |
+| --- | --- | --- |
+| M1 · Auth and profile | Implemented | Sign-up, sign-in, profile edits and owner-scoped carts, orders and conversations. |
+| M2 · Commerce and lifecycle | Implemented | Filtered restaurant and menu lookup, one-restaurant cart, expiring preview, order placement, cancellation and delivery simulation. |
+| M3 · External MCP | Implemented | 13 registered tools. Real loopback SDK discovery and bearer isolation tested. |
+| M4 · Genie web agent | Implemented | Tool calling, multi-turn context, streamed chat, explicit approval and commerce panels. Live outcomes vary. |
+| M5 · Service guardrails | Implemented | Checks diet, catalogue allergens, availability, budget, applicable ETA and checkout. See security limitations. |
+| M6 · Evaluation | Implemented | Best retained full run completed 33 of 40 official intents, exceeding the dataset's 25-case minimum. Final-revision live evaluation is pending. |
+| G1 · Streaming and activity | Implemented | Text and tool activity, with tool names, statuses, durations and available error codes. |
+| G2 · Preference memory | Implemented | Profile and up to three repeated dishes from the last 20 delivered orders. Live reordering quality varies. |
+| G3 · Live tracking | Implemented | Authenticated polling-backed SSE in Genie and My Orders. |
+| Additional · Explainable recommendations | Implemented | Expandable catalogue-backed cards saved with conversation history. |
+| Additional · Dedicated catalogue UI, voice and group ordering | Missing | Catalogue search is available through Genie, REST and MCP. These separate browser workflows are absent. |
+| Submission · Hosted demo | Partially implemented | Compose and proxy configuration exist. A live HTTPS demo and reviewer smoke test were unavailable. |
+
+Genie selects dish IDs from current-turn `search_restaurants` or `get_menu` results. The backend builds a card from the verified result. Each card includes the dish, restaurant, menu price, dish rating and estimated delivery time. **Why this recommendation?** expands the evidence for budget, diet, allergens, spice and ETA. Unknown IDs cannot create cards. The feature shares the existing Groq–MCP workflow and adds no endpoint or model call.
+
+Budget fit refers to **one dish including tax and delivery**. Checkout separately validates the whole cart. Missing allergen information is shown as unknown. Catalogue data cannot establish cross-contact safety. ETA may use a default travel time, and structured cards depend on valid model selection markers. Surrounding prose remains model-generated.
+
+## Windows setup
+
+Use PowerShell, Git, Python 3.12, Node.js 22 or 24, and a transaction-capable MongoDB replica set. A standalone server cannot support transactional signup or checkout. Use an existing development replica set, or install MongoDB Server and `mongosh` and run a local single node in its own terminal.
 
 ```powershell
-cd backend
-python -m venv venv
+New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Twiggy\mongo" | Out-Null
+mongod --dbpath "$env:LOCALAPPDATA\Twiggy\mongo" --bind_ip 127.0.0.1 --port 27017 --replSet rs0
+```
+
+From a second terminal, initialize the replica set once. Wait for the readiness command to return `true` before seeding.
+
+```powershell
+mongosh --host 127.0.0.1 --port 27017 --eval 'rs.initiate({_id: ''rs0'', members: [{_id: 0, host: ''localhost:27017''}]})'
+mongosh --host 127.0.0.1 --port 27017 --eval 'db.hello().isWritablePrimary'
+```
+
+```powershell
+git clone https://github.com/Gitram-hub/Twiggy-Genie.git
+Set-Location Twiggy-Genie
+Copy-Item .env.example backend/.env
+Set-Location backend
+py -3.12 -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Edit `backend/.env`. Set the database connection and enter a unique generated `JWT_SECRET`. Set `GROQ_API_KEY` for Genie and live intent evaluation. REST and external MCP can run without a provider key. On a fresh copy, this command fills the empty signing-secret field without displaying the value.
+
+```powershell
+.\venv\Scripts\python.exe -c "from pathlib import Path; from secrets import token_urlsafe; p=Path('.env'); s=p.read_text(encoding='utf-8'); p.write_text(s.replace('JWT_SECRET=\n', 'JWT_SECRET='+token_urlsafe(48)+'\n', 1), encoding='utf-8')"
 .\venv\Scripts\python.exe scripts/seed_database.py
 .\venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Run the simulator and frontend in separate terminals.
+Start the worker and frontend in separate terminals at the repository root.
 
 ```powershell
-cd backend
+Set-Location backend
 .\venv\Scripts\python.exe -m app.workers.order_simulator
 ```
 
 ```powershell
-cd frontend
+Set-Location frontend
 npm.cmd ci
 npm.cmd run dev
 ```
 
-The browser app is available at `http://localhost:5173`. Use Sign Up to create an account, then Sign In to restore it. The dashboard, orders and profile require authentication. The browser stores the JWT in local storage and discards cached chat messages on logout. A second local Vite port proxies /api to port 8000 unless VITE_API_URL is set. Use `POST /api/auth/signup` and `POST /api/auth/login` for regular user JWTs and `PATCH /api/profile` for profile edits, including latitude and longitude.
+Open `http://localhost:5173`. OpenAPI is at `http://localhost:8000/docs`. `/health` reports process liveness and `/ready` checks MongoDB. Vite's default port calls `http://localhost:8000` directly. On an alternate port it uses the dev `/api` proxy unless `VITE_API_URL` overrides it.
 
-Alternatively, copy `.env.example` to the repository-root `.env`, set `JWT_SECRET`, `PRODUCTION`, and `CORS_ORIGINS`, then run `docker compose up --build`. Compose initializes the replica set, seeds the bundled dataset and starts the API, worker and an Nginx-served production frontend. The frontend proxies `/api` and `/mcp` to the backend and disables proxy buffering for streaming. The API port is bound to loopback; use the frontend/reverse proxy for external traffic. For deployment, set `PRODUCTION=true`, a generated JWT secret of at least 32 characters, and explicit HTTPS `CORS_ORIGINS`. `VITE_API_URL` is optional when using the same-origin proxy. Use HTTPS at the public reverse proxy. `/health` reports process liveness and `/ready` checks MongoDB.
+### Test Login Credentials
 
-When using a production reverse proxy, configure it to forward the original client address and bearer header. The Compose Nginx proxy forwards client-address headers to Uvicorn, which trusts only the configured frontend container IP and loopback. The MongoDB network is internal. If the default Docker subnet conflicts with a host network, change `APP_SUBNET`, `FRONTEND_PROXY_IP`, and `FORWARDED_ALLOW_IPS` together. Do not expose the backend port directly to the internet.
+Evaluators can use the following demo account to access Twiggy Genie without creating a new account.
 
-The Compose MongoDB replica set is a single-node development/evaluation service, not a managed production database. For production, use an authenticated, TLS-protected MongoDB deployment with backups and set `MONGODB_URI`/`MONGODB_DB` accordingly.
-
-The synthetic `/api/eval/token` user-provisioning endpoint is disabled when `PRODUCTION=true`; run isolated evaluations only in a non-production environment.
-
-| Setting | Purpose |
+| Field | Credentials |
 |---|---|
-| `MONGODB_URI`, `MONGODB_DB` | MongoDB replica-set connection and database name. `MONGODB_DATABASE` is also accepted. |
-| `JWT_SECRET`, `ACCESS_TOKEN_MINUTES` | JWT signer and token lifetime. |
-| `PRODUCTION`, `CORS_ORIGINS` | Production validation and comma-separated browser origins; production requires a unique secret and HTTPS origins. |
-| `APP_SUBNET`, `FRONTEND_PROXY_IP`, `FORWARDED_ALLOW_IPS` | Compose network and exact trusted Nginx proxy IPs; keep proxy trust limited to trusted containers. |
-| `GROQ_API_KEY`, `GROQ_MODEL` | Groq credentials and model. The example uses `openai/gpt-oss-120b`. |
-| `GROQ_FALLBACK_MODEL` | Optional second Groq model for HTTP 429 responses. The agent switches at the model call, keeping completed MCP operations intact. |
-| `GROQ_TIMEOUT_SECONDS`, `GROQ_MAX_RETRIES`, `GROQ_MIN_REQUEST_INTERVAL_SECONDS` | Per-request timeout, bounded retry count, and process-wide minimum spacing between model requests. Retry-After/reset headers and exponential backoff are honored; provider quotas remain authoritative. |
-| `MCP_SERVER_URL` | Official Streamable HTTP endpoint used by Genie, normally `http://127.0.0.1:8000/mcp`. |
-| `MAX_AGENT_ITERATIONS`, `MAX_AGENT_TOOL_CALLS`, `AGENT_TIMEOUT_SECONDS`, `AGENT_TOKEN_BUDGET` | Limits for an agent turn. |
-| `DELIVERY_SPEED_KMPH`, `FALLBACK_TRAVEL_MINUTES` | Haversine travel at 25 km/h by default, with a five-minute minimum. Missing coordinates use a 15-minute travel estimate by default. Dish preparation time is added to travel time. |
-| `CONFIRMATION_MINUTES`, `ORDER_TRANSITION_SECONDS` | Checkout expiry and simulator step interval. |
+| Email | `testuser@example.com` |
+| Password | `Twiggy@123` |
+| Role | Customer |
 
-## MCP and the evaluation token
+Use these credentials on the **Sign In** page to explore Genie, food recommendations, cart management, order placement and live order tracking.
 
-`POST /api/eval/token` creates a fresh user and returns `{"token":"…"}`. It accepts diet, allergens, city and budget. Every issued token is scoped to a distinct user. The bucket allows 60 requests per source address per minute.
+### Reviewer login and walkthrough
 
-```bash
-curl -sS -X POST http://localhost:8000/api/eval/token \
-  -H 'Content-Type: application/json' \
-  -d '{"diet":"veg","allergens":["peanuts"],"city":"Bangalore","budget":500}'
-```
+1. Choose **Sign Up**, enter a unique synthetic email such as `reviewer-twiggy@example.com`, and choose a password of at least eight characters. Return with **Sign In**. The seeder does not create a shared account.
+2. Set diet, exclusions, budget and delivery location in **Profile**. Supported cities are Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune. Coordinates are optional and enable distance-based ETA.
+3. Try **Find spicy vegetarian food under ₹300** in Genie. Expand a recommendation if one is returned. Availability depends on the catalogue and current opening hours.
+4. Add a dish, review the cart and request a preview. Check total and ETA, then send **Confirm the order**. Above ₹2,000 send **Confirm high-value order** in a separate turn after Genie requests it. Use **Tracking** or **My orders** to follow delivery.
 
-Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP** and connect to `http://localhost:8000/mcp` for a local API process or `http://localhost:5173/mcp` through Compose. Add an `Authorization` header with value `Bearer <token>`. In other MCP clients, configure the same URL, transport and header. Treat the bearer token as a credential.
+## Docker Compose and deployment
 
-| Tools | Purpose |
-|---|---|
-| `search_restaurants`, `get_menu` | Find restaurants, candidate dishes and restrictions. |
-| `add_to_cart`, `view_cart`, `update_cart_item`, `remove_from_cart`, `clear_cart` | Manage the authenticated user's cart. |
-| `preview_order`, `place_order` | Preview checkout and place an approved order. |
-| `track_order`, `cancel_order`, `get_order_history` | Manage and inspect orders. |
-| `get_user_preferences` | Read the authenticated profile. |
-
-Call `preview_order` and show the exact cart total, fees and ETA. Collect explicit approval before calling `place_order` with that preview's `confirmation_id`. When the preview flags an order above ₹2,000, external clients must collect a second explicit approval and then supply `high_value_approved: true`. This flag records the client's attestation. Genie records both steps server-side and requires a separate **Confirm high-value order** turn. Any successful checkout consumes the confirmation. Changes to the cart or its quoted pricing require a fresh preview. Orders remain cancellable through `PREPARING`.
-
-Stored restrictions always apply. Genie also extracts and persists explicit session constraints and applies tighter limits at the tool boundary. To raise a conversation budget, send a standalone message such as **increase budget to 500**. The saved profile ceiling still applies. Edit the profile to change it, or clear the field to remove that ceiling. Other session restrictions remain conservative until a fresh conversation. Searches default to open restaurants using Asia/Kolkata time. Allergen enforcement uses the supplied metadata and cannot assess shared equipment or cross-contamination.
-
-## Explainable AI Recommendations
-
-Genie provides personalized and explainable food recommendations
-using verified catalogue data, MCP tool results, user preferences,
-and active conversation constraints.
-
-### Key Features
-
-- Personalized dish recommendations based on user preferences.
-- Budget-aware recommendations, including applicable taxes and delivery fees.
-- Dietary and allergen compatibility checks.
-- Spice-level and cuisine preference matching.
-- Delivery ETA and restaurant availability validation.
-- Interactive recommendation cards within the Genie chat.
-- Expandable **"Why this recommendation?"** explanations.
-- Alternative recommendations when suitable dishes are unavailable.
-
-### Recommendation Workflow
-
-1. Extract user preferences and active constraints.
-2. Discover compatible dishes through existing MCP tools.
-3. Validate recommendations against catalogue and commerce data.
-4. Generate structured, evidence-based recommendation explanations.
-5. Display recommendation cards within the existing chat interface.
-
-### Example
-
-**Recommended: Spicy Paneer Bowl — ₹249**
-
-**Why this recommendation?**
-
-- Within your ₹300 total budget.
-- Matches your vegetarian diet.
-- No peanuts listed in the catalogue allergen data.
-- Matches your preferred spice level.
-- Estimated delivery within 24 minutes.
-
-### Safety and Reliability
-
-Recommendations are grounded in verified MCP tool results
-rather than fabricated LLM information. Missing allergen data
-is never treated as proof of safety. Recommendations do not
-bypass existing cart validation, profile restrictions or
-explicit checkout confirmation requirements.
-
-## Verification and evaluation
+Use Docker Desktop in Linux-container mode. On a fresh checkout copy the template to the repository-root `.env`. Set a random `JWT_SECRET`, `PRODUCTION=false`, `CORS_ORIGINS=http://localhost:5173` and **`VITE_API_URL=http://localhost:5173`**. Add the Groq key if using chat.
 
 ```powershell
-cd backend
+Copy-Item .env.example .env
+# Edit .env before continuing.
+docker compose config --quiet
+docker compose up --build -d
+docker compose ps -a
+Invoke-RestMethod http://localhost:8000/ready
+```
+
+Compose initializes MongoDB, runs a one-shot catalogue seed and starts the API, simulator and Nginx-served frontend. Open `http://localhost:5173`. Nginx proxies `/api/` and `/mcp` with buffering disabled. **An empty `VITE_API_URL` in the built image falls back to `http://localhost:8000`.** Set the intended frontend origin at build time to use Nginx, and rebuild after changing it. `docker compose down` stops the services and retains the named data volume.
+
+For deployment, terminate TLS at a trusted public proxy in front of the loopback frontend port. Use `PRODUCTION=true`, a unique random signing secret of at least 32 characters and the actual HTTPS browser origin for both `CORS_ORIGINS` and `VITE_API_URL`. Forward the bearer and original client/protocol headers using trusted proxy hops. Use an authenticated, TLS-protected MongoDB replica set with backups. Base Compose hardcodes its internal development MongoDB URI for **backend, seed and worker**. Override connection settings for all three services and provide network reachability to an external database. The root `.env` alone does not replace these values. Keep `APP_SUBNET`, `FRONTEND_PROXY_IP` and `FORWARDED_ALLOW_IPS` aligned. Docker startup and hosted HTTPS were not tested during this audit.
+
+### Environment reference
+
+Use the [environment template](.env.example). Native backend settings read `backend/.env`. Compose interpolates repository-root `.env`. Native Vite can read `frontend/.env.local`. Keep real credentials out of Git.
+
+| Settings | Purpose |
+| --- | --- |
+| `MONGODB_URI`, `MONGODB_DB` | Replica-set connection and database. `MONGODB_DATABASE` is a backend alias. |
+| `PRODUCTION`, `CORS_ORIGINS` | Production validation and evaluator-token gate. Use comma-separated explicit HTTPS origins in production. |
+| `JWT_SECRET`, `JWT_ALGORITHM`, `ACCESS_TOKEN_MINUTES` | Generated signer, HMAC algorithm (HS256 default) and token lifetime (30 minutes by default). |
+| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_FALLBACK_MODEL` | Genie key, primary model and optional fallback. The example uses `openai/gpt-oss-120b` and `openai/gpt-oss-20b`. |
+| `GROQ_TIMEOUT_SECONDS`, `GROQ_MAX_RETRIES`, `GROQ_MIN_REQUEST_INTERVAL_SECONDS` | Individual request timeout, bounded retries and provider-request spacing. |
+| `MCP_SERVER_URL` | Genie's MCP endpoint. HTTPS or loopback HTTP. Base Compose sets its local endpoint. |
+| `MAX_AGENT_ITERATIONS`, `MAX_AGENT_TOOL_CALLS`, `AGENT_TIMEOUT_SECONDS`, `AGENT_TOKEN_BUDGET` | Limits for iterations, tool calls, elapsed time and model tokens. |
+| `DELIVERY_SPEED_KMPH`, `FALLBACK_TRAVEL_MINUTES` | Travel estimate. Defaults are 25 km/h and 15 minutes without coordinates. |
+| `CONFIRMATION_MINUTES`, `ORDER_TRANSITION_SECONDS` | Preview expiry and simulator step interval. Defaults are 10 minutes and 60 seconds. Override the Compose worker service to change its interval. |
+| `APP_SUBNET`, `FRONTEND_PROXY_IP`, `FORWARDED_ALLOW_IPS` | Compose subnet, pinned proxy address and Uvicorn trusted proxy list. |
+| `VITE_API_URL` | Public browser API base origin, without `/api` or a trailing slash. Set explicitly when building the Compose frontend. |
+
+## Evaluation token and external MCP
+
+On a **non-production** instance, each request creates an evaluation user and cart. The endpoint accepts diet, allergens, city and budget, and allows 60 requests per source address per minute.
+
+```powershell
+$api = 'http://localhost:8000' # Or http://localhost:5173 through Compose
+$body = @{ diet = 'veg'; allergens = @('peanut'); city = 'Bengaluru'; budget = 500 } | ConvertTo-Json
+$evalToken = (Invoke-RestMethod -Method Post -Uri "$api/api/eval/token" -ContentType 'application/json' -Body $body).token
+Invoke-RestMethod -Uri "$api/api/profile" -Headers @{ Authorization = "Bearer $evalToken" }
+```
+
+Production disables evaluation signup. Use a synthetic normal account and the `access_token` returned by `POST /api/auth/login`.
+
+Launch [MCP Inspector](https://github.com/modelcontextprotocol/inspector) with `npx.cmd @modelcontextprotocol/inspector` and a Node version supported by the Inspector release. Select **Streamable HTTP** and enter `http://localhost:8000/mcp`, `http://localhost:5173/mcp` through Compose, or the deployed HTTPS endpoint. Set `Authorization` to `Bearer <token>` in authentication or custom headers. List tools and start with `view_cart` or `get_user_preferences`. Use the same transport, URL and header in an external client that supports caller-supplied headers. The SDK transport was tested. Inspector and third-party client UIs were not run during this audit.
+
+| Group | Exact registered tools |
+| --- | --- |
+| Catalogue | `search_restaurants`, `get_menu` |
+| Cart | `add_to_cart`, `view_cart`, `update_cart_item`, `remove_from_cart`, `clear_cart` |
+| Checkout and orders | `preview_order`, `place_order`, `track_order`, `cancel_order` |
+| History and preferences | `get_order_history`, `get_user_preferences` |
+
+The eight core names are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order` and `cancel_order`. All are registered exactly as listed. Full brief parity, including payloads and the high-value protocol, remains unverified. The [REST inventory](ARCHITECTURE.md#rest-and-streaming-contract) lists the implemented paths.
+
+External clients must show the preview and collect explicit approval before using its `confirmation_id` with `place_order`. When the preview requests additional confirmation, obtain a second explicit approval and supply `high_value_approved: true`. The flag attests to the client's approval flow. Cart or quote changes require a fresh preview. Keep tokens and confirmation values out of shared logs and recordings.
+
+## Tests and evaluation
+
+Run these commands from the repository root.
+
+```powershell
+Set-Location backend
 .\venv\Scripts\python.exe -m pytest -q -o asyncio_default_fixture_loop_scope=function
 .\venv\Scripts\ruff.exe check app scripts tests
+Set-Location ../frontend
+npm.cmd run lint
+npm.cmd test -- --configLoader runner
+npm.cmd run build -- --configLoader runner
+```
+
+**26 December 2026 audit on `d621487`:** 56 backend tests, 12 frontend tests, Ruff, ESLint and the frontend production build passed. Vite's runner loader was used in the Windows sandbox. Backend tests include real loopback MCP with substituted persistence. Recommendation tests mock Groq, and frontend tests simulate API responses.
+
+From `backend`, run the integration commands with a dedicated MongoDB cluster or account and `PRODUCTION=false`.
+
+```powershell
 .\venv\Scripts\python.exe -m scripts.isolated_eval --smoke-only
 .\venv\Scripts\python.exe -m scripts.isolated_eval --stream
 .\venv\Scripts\python.exe -m scripts.isolated_eval --case 1 --case 2
-cd ../frontend
-npm.cmd run lint
-npm.cmd test
-npm.cmd run build
 ```
 
-Each isolated command creates a random database on the configured MongoDB cluster, seeds the official files and starts its own loopback FastAPI/MCP server with a fresh JWT key. No running app server is required. The runner retains the database for inspection; remove it only after verifying its exact name and that it is an evaluation database. The smoke command uses no Groq calls. A full SSE evaluation spends Groq quota and writes a uniquely named `evaluation-isolated-<database>.json`; selected SSE cases write `evaluation-retest-<database>.json`, preserving earlier reports. The restaurant clock alone is fixed to 19:00 IST to exercise both opening schedules. The worker runs in explicit test steps. The ordinary `scripts/evaluate_intents.py` command instead targets an existing API and creates accounts and orders there. The evaluator creates a new user per case, goes through the actual Genie endpoint, records tool evidence, checks cart and order state, and sends explicit follow-up confirmations where applicable. Qualitative answers are marked for review. The cost estimate uses published non-cached input and output prices for supported model IDs. Provider rate limits cannot be bypassed by retries; a run may report errors if the provider quota is exhausted. [Groq model pricing](https://console.groq.com/docs/model/openai/gpt-oss-120b)
+The runner creates and retains a fresh database, seeds the fixtures and starts a loopback API/MCP server with a generated signing secret. It fixes restaurant time at 19:00 IST while security clocks remain real. Smoke checks cover account isolation, tool discovery, checkout, replay, competing placements, high-value approval, cancellation and tracking through delivery without Groq calls. Live runs consume Groq quota and write uniquely named reports. `scripts.evaluate_intents` targets an existing API and can create accounts, carts and orders there.
 
-See [Architecture](ARCHITECTURE.md) and [Requirements matrix](REQUIREMENTS_MATRIX.md) for implementation boundaries, rubric coverage, and verification status.
+### Recorded live results
 
-## Isolated evaluation, 25 December 2026
+Each row describes a separate run. Completed cases include passes, qualitative reviews and failures. The scorer uses tool evidence and persisted state. It does not comprehensively score prose.
 
-[Full JSON run](evaluation-isolated.json) and [targeted SSE rechecks](evaluation-retest.json) are separate runs. The original benchmark below is historical. Neither its successes nor the targeted runs are substituted into the current results.
+| Run | Attempted / completed | Pass / review / fail / error | Automated pass rate |
+| --- | ---: | ---: | --- |
+| [Full isolated SSE](evaluation-isolated-twiggy_eval_e7f281c67af2561a.json) | 40 / 33 | 11 / 13 / 9 / 7 | 11/40 overall, 11/33 completed |
+| [Earlier isolated full run](evaluation-isolated.json) | 40 / 17 | 5 / 7 / 5 / 23 | 5/40 overall, 5/17 completed |
+| [Targeted SSE retest](evaluation-retest.json) | 2 / 0 | 0 / 0 / 0 / 2 | Both HTTP 429, including cooldown |
+| Historical full run, local `evaluation-results.json` | 40 / 25 | 7 / 8 / 10 / 15 | 7/40 overall, 7/25 completed |
 
-| Outcome | Cases | IDs |
-|---|---:|---|
-| Passed automated checks | 5 | 7, 8, 9, 13, 14 |
-| Qualitative review | 7 | 3, 4, 10, 12, 17, 18, 19 |
-| Failed checks | 5 | 2, 5, 6, 15, 16 |
-| HTTP 502 | 2 | 1, 11 |
-| HTTP 429 | 21 | 20 through 40 |
+| Completed-case metrics | Full isolated SSE | Earlier isolated | Historical |
+| --- | ---: | ---: | ---: |
+| Mean tool calls | 2.27 | 2.00 | 1.64 |
+| Mean / P50 / P95 elapsed | 13.89 / 8.62 / 54.42 s | 21.74 / 21.74 / 70.23 s | 24.38 / 21.33 / 75.19 s |
+| Input / output tokens | 287,115 / 18,003 | 151,132 / 8,434 | 257,264 / 23,781 |
+| Estimated cost | Unreported | Unreported | US$0.101782 |
 
-All 40 requests were attempted. Only 17 completed. Automated passes were 5/40 overall and 5/17 among completed cases. Completed cases averaged 21.74 seconds and two tool calls including profile reads. P95 was 70.23 seconds. Reported usage for completed cases was 151,132 input and 8,434 output tokens. The report omits cost because the model mix and incomplete requests do not support a reliable estimate. An HTTP error does not establish whether a mutation occurred. Check persisted state before retrying.
+- The full SSE run persisted one order each for cases 1, 8 and 22. It recorded six HTTP 429s, one 502, four missing previews and eight cases without a supported outcome. The report has no tested Git SHA.
+- The earlier isolated run persisted one order for case 8 and had 21 HTTP 429s and two 502s. Case 2 stopped at suggestions, case 5 conflicted with the ₹400 profile cap and available Pune listings, case 6 named an absent restaurant, case 15 lacked an open Delhi match and case 16 unexpectedly returned no candidates. Case 10 warrants review because the assistant suggested relaxing a restriction.
+- The historical 25 December GPT-OSS 120B run recorded five missing previews and eight unsupported outcomes, with no successful Genie order. Separate live MCP and REST smoke checks exercised checkout and tracking through delivery.
+- Local `evaluation-recheck.json` records case 1 passing with a ₹228 order and case 8 initially failing. Local `evaluation-checkout-recheck.json` records case 8 passing with two chicken biryanis in one order. These rechecks used GPT-OSS 20B fallback after a primary quota error. Both files and the historical full report are gitignored and unavailable in a fresh clone.
 
-Case 8 confirmed an order for two biryanis and verified one persisted order. Case 2 stopped at suggestions. Case 5 asks for an order above 2,000 rupees despite a 400 rupee profile cap and no open Pune paneer biryani listing. Case 6 names a restaurant absent from the catalogue. Case 15 has no open Delhi chicken biryani listing. Case 16 returned no candidates despite compatible Hyderabad menu entries. No fixture or expected outcome was changed. Qualitative cases include refusal, alternative and clarification requests. Case 10 in particular needs review because the assistant suggested relaxing a restriction.
+No new live Groq evaluation ran during this audit. After an HTTP or provider error, check persisted cart and order state before repeating a request.
 
-The full run started before the final provider cooldown, search normalization and preview refinements. Targeted attempts on cases 1 and 2 received a rate limit and a subsequent cooldown respectively. They did not verify successful live chat streaming. The final fallback preview response is covered locally. A full rerun with available Groq quota is still required to assess the final code. The evaluator checks candidate IDs and persisted state, not every claim in the generated prose.
+## AI usage log
 
-## Verification boundaries
+| Date and tool | Verified activity | Evidence |
+| --- | --- | --- |
+| 26 Dec 2026 · OpenAI Codex | Implemented recommendation payloads and cards, history persistence and tests at the author's request. | Conversation record, [feature commit](https://github.com/Gitram-hub/Twiggy-Genie/commit/d621487), recommendation tests. |
+| 26 Dec 2026 · OpenAI Codex | Inspected code and history, verified GitHub metadata, screened tracked content, ran regression checks and rewrote submission documentation and env guidance. | This audit, its test results and the documentation diff. |
+| App runtime · Groq | Extracts ordering restrictions, selects tools and recommends dishes in Genie. | [Agent implementation](backend/app/agent/loop.py) and retained reports. |
 
-- 22 backend tests and nine frontend tests passed. Ruff, ESLint and the Vite production build passed. A browser screenshot check was unavailable.
-- Isolated REST and official HTTP MCP checks verified authentication, duplicate signup, account separation, 13-tool discovery, single-use checkout, concurrent placement, high-value approval, cancellation and authenticated order tracking through delivery.
-- The session extractor can miss unusual language. Catalogue allergen fields cannot certify safety. Closed restaurants remain unavailable. Browser JWT storage requires careful XSS prevention. Login and signup use IP-based minute buckets, so configure proxy forwarding correctly. Provider cooldowns are local to each API process.
-- No Docker deployment or production migration was performed. Restart the local API and worker after code changes. Existing MongoDB test databases are retained separately from the application database.
+Earlier commit messages establish milestones. They do not identify which AI tools contributed.
 
-## Historical evaluation results
+## Submission readiness
 
-On December 25, 2026 the live evaluation used `openai/gpt-oss-120b`, the official MCP SDK, and a dedicated MongoDB database seeded with 120 restaurants and 3,000 dishes. All 40 official intents were attempted. The reported automated score uses the 25 completed cases as its denominator.
-
-| Measure | Result |
-|---|---:|
-| Attempts / completed | 40 / 25 |
-| Automated pass / manual review / task failure | 7 / 8 / 10 |
-| Automated pass rate among completed cases | 28% |
-| Execution errors | 15 of 40 (37.5%) |
-| Average tool calls per completed case | 1.64 |
-| Average / P50 / P95 latency | 24.38 s / 21.33 s / 75.19 s |
-| Input / output tokens for completed cases | 257,264 / 23,781 |
-| Estimated model cost for completed cases | US$0.101782 |
-
-The run recorded five missing previews and eight cases without a supported outcome. No completed Genie case placed an order, so this evaluation provides no evidence of successful Genie checkout. The separate live MCP smoke test placed and cancelled orders, rejected replay and cross-user access, and exercised high-value approval and competing placements. The simulator verification carried a real order from placement through delivery and checked the authenticated SSE stream.
-
-Several original model replies requested the city already present in the authenticated profile. Genie now fetches that profile through MCP before tool selection. It also prepares a real preview when a checkout request successfully adds an item and the model ends with a cart summary. Order placement still requires a separate explicit confirmation.
-
-Two targeted live rechecks passed end to end through Groq, MCP and MongoDB. Intent 1 placed one spicy vegetarian meal for ?228. Intent 8 placed one order containing two chicken biryanis. The rechecks used the configured GPT-OSS 20B fallback when GPT-OSS 120B returned HTTP 429. They are recorded in `evaluation-recheck.json` (intent 1 passed and intent 8 initially failed) and `evaluation-checkout-recheck.json` (intent 8 passed after the preview fix). The full 40-intent table above predates those changes, and its raw results remain in `evaluation-results.json`.
+- [x] Public repository verified. GitHub records creation on **23 December 2026 at 22:05:42 IST**. The earliest reachable local commit, `91bbeea`, is from **23 December at 22:08:09 IST**. Both follow the published **21 December** brief unlock. The participant-specific unlock timestamp was unavailable. [GitHub metadata](https://api.github.com/repos/Gitram-hub/Twiggy-Genie) · [Organizer rules](https://acciojob.com/aiopen/rules)
+- [x] Reviewer access, setup, architecture, evaluation evidence and AI usage documented. Local regression suite, lint and build passed.
+- [x] Tracked files and reachable Git history screened for credentials. See [security findings](ARCHITECTURE.md#security-audit-findings).
+- [ ] Verify exact routes, MCP schemas, second-confirmation protocol and feature requirements against the authoritative participant brief.
+- [ ] Verify a hosted HTTPS link, Docker startup, external MCP and reviewer access. Prepare the three-line portal summary and walkthrough. [Organizer rules](https://acciojob.com/aiopen/rules)
+- [ ] Repeat live evaluation on the submitted revision and adjudicate qualitative cases separately.
