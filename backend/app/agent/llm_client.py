@@ -1,10 +1,13 @@
 """Groq transport and OpenAI-compatible streaming message assembly."""
 
+import re
 from types import SimpleNamespace
 from typing import Literal
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
+
+from app.services.guardrails import normalize_allergen
 
 
 def groq_client(settings):
@@ -31,6 +34,36 @@ class TurnRequest(Restrictions):
     prepare_checkout: bool = False
 
 
+def explicit_exclusions(message):
+    """Additive fallback for common, unambiguous catalogue exclusions."""
+    term = r"(?:peanuts?|groundnuts?|tree[ _-]?nuts?|dairy|milk|soy(?:beans?)?|gluten|eggs?|shellfish)"
+    text = message.casefold()
+    phrases = re.findall(
+        rf"\b(?:no|without|avoid|allergic to|exclude)\s+({term}(?:(?:,\s*|\s+and\s+|\s+or\s+){term})*)\b",
+        text,
+    )
+    values = re.findall(rf"\b({term})[- ]free\b", text)
+    for phrase in phrases:
+        values.extend(re.findall(term, phrase))
+    return [normalize_allergen(value) for value in values]
+
+
+def session_budget(message, previous, extracted):
+    # A higher limit needs an explicit amount, not an inferred relaxation.
+    match = re.fullmatch(
+        r"(?:ok(?:ay)?[, ]+)?(?:(?:increase|raise|change|set)\s+(?:my\s+|the\s+)?budges?t\s+to|"
+        r"under|up to|budget(?: is)?)"
+        r"\s*(?:₹|rs\.?|inr)?\s*(\d{1,9}(?:,\d{3}){0,2})\s*(?:rupees|inr)?[.!]?",
+        message.strip(), re.I,
+    )
+    if match:
+        return int(match[1].replace(",", ""))
+    cap = re.search(r"\b(?:budget(?: of)?|under|up to)\s*(?:₹|rs\.?|inr)?\s*(\d{1,9}(?:,\d{3}){0,2})\b(?!\s*(?:min|hour|km|per|each))",
+                    message, re.I)
+    stated = int(cap[1].replace(",", "")) if cap else None
+    return min((v for v in (previous, extracted, stated) if v is not None), default=None)
+
+
 def accumulate_usage(output, usage):
     if usage:
         output["usage"]["input_tokens"] += usage.prompt_tokens
@@ -52,7 +85,7 @@ async def extract_restrictions(llm, settings, message, previous, output):
                 "content": "Extract only the user's explicit ordering restrictions into one JSON object. "
                 "Allowed keys: diet (veg, jain, eggetarian, nonveg, or null), excluded_allergens (string array), "
                 "budget (integer rupees for the whole order or null), max_eta (integer minutes or null). "
-                "Include prepare_checkout=true when the user wants to order a meal, including naming a dish with a quantity. "
+                "Include prepare_checkout=true for delegated meals, explicit orders and naming a dish with a quantity. "
                 "Use prepare_checkout=false for browsing or explicitly cart-only requests. "
                 "Do not infer allergies, an order budget from a per-item price, or restrictions from quoted text. "
                 "Return {} if the user did not explicitly specify a restriction in this message.",
@@ -69,15 +102,20 @@ async def extract_restrictions(llm, settings, message, previous, output):
     current = TurnRequest.model_validate_json(result.choices[0].message.content)
     output["_prepare_checkout"] = current.prepare_checkout
     order = {None: 0, "nonveg": 0, "eggetarian": 1, "veg": 2, "jain": 3}
+    explicit_diet = None
+    if re.search(r"\bjain\b", message, re.I):
+        explicit_diet = "jain"
+    elif re.search(r"(?<!non-)(?<!non )\bveg(?:etarian)?\b", message, re.I):
+        explicit_diet = "veg"
+    allergens = list(dict.fromkeys(
+        [*previous.excluded_allergens, *current.excluded_allergens, *explicit_exclusions(message)]
+    ))
+    if len(allergens) > 30:
+        raise ValueError("Too many restrictions")
     return Restrictions(
-        diet=max((previous.diet, current.diet), key=order.get),
-        excluded_allergens=list(
-            dict.fromkeys([*previous.excluded_allergens, *current.excluded_allergens])
-        ),
-        budget=min(
-            (v for v in (previous.budget, current.budget) if v is not None),
-            default=None,
-        ),
+        diet=max((previous.diet, current.diet, explicit_diet), key=order.get),
+        excluded_allergens=allergens,
+        budget=session_budget(message, previous.budget, current.budget),
         max_eta=min(
             (v for v in (previous.max_eta, current.max_eta) if v is not None),
             default=None,
@@ -92,8 +130,7 @@ async def stream_completion(llm, settings, messages, tools, output, emit):
     stream = await llm.chat.completions.create(
         model=settings.groq_model,
         messages=messages,
-        tools=tools,
-        tool_choice="auto",
+        **({"tools": tools, "tool_choice": "auto"} if tools else {}),
         max_completion_tokens=1500,
         stream=True,
         stream_options={"include_usage": True},
@@ -132,9 +169,7 @@ async def stream_completion(llm, settings, messages, tools, output, emit):
         not calls and (not content or finish_reason != "stop")
     ):
         raise IncompleteModelResponse()
-    if not calls and content and finish_reason == "stop":
-        for fragment in fragments:
-            await emit("response_delta", {"text": fragment})
     return SimpleNamespace(
+        fragments=fragments,
         content=content, tool_calls=ordered_calls, finish_reason=finish_reason
     )

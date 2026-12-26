@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     production: bool = False
     jwt_secret: str = "development-only-change-me"
     jwt_algorithm: str = "HS256"
-    access_token_minutes: int = 30
+    access_token_minutes: int = Field(default=30, gt=0)
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
     groq_fallback_model: str = ""
@@ -33,6 +33,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secret(self):
+        if self.jwt_algorithm not in {"HS256", "HS384", "HS512"}:
+            raise ValueError("Use a supported HMAC algorithm.")
+        if not self.mcp_server_url.startswith("https://"):
+            from urllib.parse import urlsplit
+            url = urlsplit(self.mcp_server_url)
+            if url.scheme != "http" or url.hostname not in {"127.0.0.1", "::1", "localhost"}:
+                raise ValueError("Use HTTPS for a remote MCP server.")
         if self.production and (
             len(self.jwt_secret) < 32 or self.jwt_secret == "change-this-in-production-to-a-long-random-secret"
         ):

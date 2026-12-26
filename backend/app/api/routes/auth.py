@@ -15,11 +15,24 @@ from app.services.guardrails import ALLOWED_CITIES, ALLOWED_DIETS, normalize_cit
 router = APIRouter(tags=["auth"])
 
 
+async def throttle(request: Request, action: str, maximum: int):
+    now = datetime.now(timezone.utc)
+    client = request.client.host if request.client else "unknown"
+    window = int(now.timestamp() // 60)
+    hits = await get_db().eval_token_limits.find_one_and_update(
+        {"_id": f"{action}:{client}:{window}"},
+        {"$inc": {"count": 1}, "$setOnInsert": {"expires_at": now + timedelta(minutes=2)}},
+        upsert=True, return_document=ReturnDocument.AFTER,
+    )
+    if hits["count"] > maximum:
+        raise HTTPException(429, "Too many requests", headers={"Retry-After": "60"})
+
+
 class SignupRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    address: str | None = None
+    address: str | None = Field(default=None, max_length=500)
     city: str = "Bengaluru"
     diet: str = "veg"
     allergens: list[str] = Field(default_factory=list, max_length=30)
@@ -39,7 +52,8 @@ class EvalTokenRequest(BaseModel):
 
 
 @router.post("/api/auth/signup")
-async def signup(payload: SignupRequest):
+async def signup(payload: SignupRequest, request: Request):
+    await throttle(request, "signup", 15)
     diet = normalize_diet(payload.diet)
     if diet not in ALLOWED_DIETS:
         raise HTTPException(status_code=422, detail="Invalid diet")
@@ -64,7 +78,8 @@ async def signup(payload: SignupRequest):
 
 
 @router.post("/api/auth/login")
-async def login(payload: LoginRequest):
+async def login(payload: LoginRequest, request: Request):
+    await throttle(request, "login", 30)
     db = get_db()
     user = await db.users.find_one({"email": str(payload.email).lower()})
     if not user or not await asyncio.to_thread(verify_password, payload.password, user.get("password_hash", "")):
@@ -82,16 +97,7 @@ async def eval_token(payload: EvalTokenRequest, request: Request):
     if city not in ALLOWED_CITIES:
         raise HTTPException(status_code=422, detail="Invalid city")
     db = get_db()
-    now = datetime.now(timezone.utc)
-    client = request.client.host if request.client else "unknown"
-    window = int(now.timestamp() // 60)
-    hits = await db.eval_token_limits.find_one_and_update(
-        {"_id": f"{client}:{window}"},
-        {"$inc": {"count": 1}, "$setOnInsert": {"expires_at": now + timedelta(minutes=2)}},
-        return_document=ReturnDocument.AFTER, upsert=True,
-    )
-    if hits["count"] > 60:
-        raise HTTPException(429, "Evaluation token rate limit reached", headers={"Retry-After": "60"})
+    await throttle(request, "evaluation", 60)
     token_profile = {
         "name": "Evaluation User",
         "email": f"eval-{secrets.token_hex(12)}@twiggy.local",

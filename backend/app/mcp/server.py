@@ -3,7 +3,7 @@ import logging
 
 import jwt
 from bson import ObjectId
-from pydantic import BaseModel, StrictInt
+from pydantic import BaseModel, StrictBool, StrictInt
 
 from app.core.security import decode_access_token
 from app.db.mongodb import get_db
@@ -152,7 +152,7 @@ async def preview_order(ctx: Context, diet: str | None = None,
 
 
 @mcp.tool(name="place_order", description="Place an order only with a valid, unused confirmation ID.")
-async def place_order(ctx: Context, confirmation_id: str, high_value_approved: bool = False) -> ToolResult:
+async def place_order(ctx: Context, confirmation_id: str, high_value_approved: StrictBool = False) -> ToolResult:
     try:
         user_id = authenticated_user_id(ctx)
         data = await CommerceService(get_db()).place_order(user_id, confirmation_id, high_value_approved)

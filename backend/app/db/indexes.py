@@ -6,6 +6,7 @@ async def create_indexes(db) -> None:
     await db.restaurants.create_index([("city", 1), ("is_open", 1), ("rating", -1)])
     await db.dishes.create_index("id", unique=True)
     await db.dishes.create_index([("restaurant_id", 1), ("price", 1)])
+    await db.dishes.create_index([("restaurant_id", 1), ("rating", -1), ("price", 1), ("id", 1)])
     await db.dishes.create_index([("veg_type", 1), ("allergens", 1)])
     await db.carts.create_index("user_id", unique=True)
     await db.orders.create_index([("user_id", 1), ("created_at", -1)])

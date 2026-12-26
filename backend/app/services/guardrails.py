@@ -32,6 +32,8 @@ def is_open_now(restaurant: dict, now: datetime | None = None) -> bool:
         return False
     now = now or datetime.now(ZoneInfo("Asia/Kolkata"))
     opening = restaurant.get("open_hours") or "10:00-23:00"
+    if not isinstance(opening, str):
+        return False
     try:
         start_text, end_text = opening.split("-")
         start = time.fromisoformat(start_text)
@@ -41,7 +43,7 @@ def is_open_now(restaurant: dict, now: datetime | None = None) -> bool:
             return start <= current <= end
         return current >= start or current <= end
     except (ValueError, AttributeError):
-        return bool(restaurant.get("is_open"))
+        return False
 
 
 def normalize_diet(value: str) -> str:

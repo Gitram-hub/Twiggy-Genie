@@ -32,7 +32,33 @@ class EvaluationProtocolError(Exception):
     pass
 
 
-async def evaluate_case(client, case, catalogue):
+async def streamed_turn(client, headers, payload):
+    """Exercise the same SSE contract as the browser and validate the final text."""
+    fragments = []
+    session_id = None
+    kind = ""
+    async with client.stream("POST", "/api/agent/chat", headers=headers, json={**payload, "stream": True}) as response:
+        response.raise_for_status()
+        async for line in response.aiter_lines():
+            if line.startswith("event: "):
+                kind = line[7:]
+            elif line.startswith("data: "):
+                data = json.loads(line[6:])
+                if kind == "session":
+                    session_id = data["session_id"]
+                elif kind == "response_delta":
+                    fragments.append(data["text"])
+                elif kind == "error":
+                    raise httpx.HTTPStatusError("SSE turn failed", request=response.request,
+                                                response=httpx.Response(data.get("status", 502)))
+                elif kind == "result":
+                    if data["session_id"] != session_id or "".join(fragments) != data["reply"]:
+                        raise EvaluationProtocolError("SSE result mismatch")
+                    return data
+    raise EvaluationProtocolError("Missing terminal SSE event")
+
+
+async def evaluate_case(client, case, catalogue, stream=False):
     started = perf_counter()
     profile, expected = case["profile"], case["expect"]
     token = (await read_response(await client.post("/api/eval/token", json=profile)))["token"]
@@ -46,7 +72,10 @@ async def evaluate_case(client, case, catalogue):
         payload = {"message": message}
         if turns:
             payload["session_id"] = turns[0]["session_id"]
-        result = await read_response(await client.post("/api/agent/chat", headers=headers, json=payload))
+        if stream:
+            result = await streamed_turn(client, headers, payload)
+        else:
+            result = await read_response(await client.post("/api/agent/chat", headers=headers, json=payload))
         required = {"model", "reply", "tool_trace", "session_id", "usage"}
         if not isinstance(result, dict) or not required <= result.keys():
             raise EvaluationProtocolError("The server does not expose the current Chatbot evaluation contract.")
@@ -149,17 +178,19 @@ async def main(args):
         if not blocker:
             for case in intents:
                 try:
-                    results.append(await evaluate_case(client, case, catalogue))
+                    results.append(await evaluate_case(client, case, catalogue, getattr(args, "stream", False)))
                 except (httpx.HTTPError, EvaluationProtocolError) as exc:
                     error = {"id": case["id"], "status": "error", "error": type(exc).__name__}
                     if isinstance(exc, httpx.HTTPStatusError):
                         error["http_status"] = exc.response.status_code
                     results.append(error)
-                    if len(results) == 1 and (error.get("http_status", 0) >= 500 or
-                                              isinstance(exc, (httpx.TransportError, EvaluationProtocolError))):
+                    if isinstance(exc, EvaluationProtocolError):
                         blocker = f"Initial evaluation failed: {error['error']}"
                         break
                 print(f"Intent {case['id']}: {results[-1]['status']}", file=sys.stderr, flush=True)
+                Path(args.output).write_text(json.dumps({"partial": True, "results": results}, indent=2), encoding="utf-8")
+                if results[-1].get("http_status") == 429:
+                    await asyncio.sleep(10)
     completed = [result for result in results if result["status"] != "error"]
     if results and all(result.get("http_status") == 429 for result in results):
         blocker = "The configured service rate-limited every attempted case (HTTP 429)."
@@ -168,6 +199,7 @@ async def main(args):
     price = PRICING.get(next(iter(models))) if len(models) == 1 else None
     latencies = sorted(result["latency_ms"] for result in completed)
     report = {
+        "environment": getattr(args, "environment", "external"),
         "requested": len(intents), "attempted": len(results), "completed": len(completed), "blocker": blocker,
         "statuses": dict(Counter(result["status"] for result in results)),
         "violations": dict(Counter(v for result in completed for v in result["violations"])),

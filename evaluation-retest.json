@@ -1,0 +1,39 @@
+{
+  "environment": {
+    "database": "twiggy_eval_c84fe6a0d4e1235c",
+    "restaurant_clock_ist": "19:00",
+    "live_groq": true,
+    "transport": "SSE"
+  },
+  "requested": 2,
+  "attempted": 2,
+  "completed": 0,
+  "blocker": "The configured service rate-limited every attempted case (HTTP 429).",
+  "statuses": {
+    "error": 2
+  },
+  "violations": {},
+  "automated_success_rate": null,
+  "error_rate": 1.0,
+  "average_tool_calls": null,
+  "average_latency_ms": null,
+  "p50_latency_ms": null,
+  "p95_latency_ms": null,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "estimated_cost_usd": null,
+  "results": [
+    {
+      "id": 1,
+      "status": "error",
+      "error": "HTTPStatusError",
+      "http_status": 429
+    },
+    {
+      "id": 2,
+      "status": "error",
+      "error": "HTTPStatusError",
+      "http_status": 429
+    }
+  ]
+}

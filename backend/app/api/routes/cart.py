@@ -47,6 +47,8 @@ async def remove_item(item_id: str, user_id: str = Depends(get_current_user)):
         return await CommerceService(get_db()).remove_cart_item(user_id, item_id)
     except LookupError as exc:
         return {"code": str(exc), "message": "Item not found"}
+    except ValueError as exc:
+        return {"code": str(exc), "message": "Cart changed. Refresh and try again."}
 
 
 @router.delete("/api/cart")

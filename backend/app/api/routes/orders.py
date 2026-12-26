@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 
 from app.core.security import decode_access_token
 from app.api.dependencies import get_current_user
@@ -18,7 +18,7 @@ router = APIRouter(tags=["orders"])
 
 class PlaceOrderRequest(BaseModel):
     confirmation_id: str
-    high_value_approved: bool = False
+    high_value_approved: StrictBool = False
 
 
 class CancelRequest(BaseModel):

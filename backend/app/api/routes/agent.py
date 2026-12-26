@@ -9,7 +9,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.agent.loop import exception_types, run_agent
+from app.agent.loop import ProviderCooldown, exception_types, run_agent
 from app.api.dependencies import get_current_user
 from app.core.config import get_settings
 from app.db.mongodb import get_db
@@ -22,6 +22,29 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     session_id: str | None = Field(default=None, max_length=64)
     stream: bool = False
+
+
+def public_messages(turns):
+    # Do not expose system, tool, or intermediate assistant messages.
+    return [
+        {"mine": entry["role"] == "user", "text": entry["content"]}
+        for turn in turns for entry in turn
+        if entry.get("role") in {"user", "assistant"} and not entry.get("tool_calls")
+        and isinstance(entry.get("content"), str) and entry["content"]
+    ]
+
+
+@router.get("/api/agent/conversations")
+async def conversations(user_id: str = Depends(get_current_user)):
+    cursor = get_db().conversation_sessions.find(
+        {"user_id": user_id}, {"turns": 1, "updated_at": 1}
+    ).sort("updated_at", -1).limit(40)
+    history = []
+    async for row in cursor:
+        messages = public_messages(row.get("turns", []))
+        if messages:
+            history.append({"id": row["_id"], "updated": row["updated_at"], "messages": messages})
+    return history
 
 
 @router.post("/api/agent/chat")
@@ -57,6 +80,7 @@ async def chat(
             {
                 "$set": {
                     "lease": lock,
+                    "updated_at": datetime.now(timezone.utc),
                     "lease_until": datetime.now(timezone.utc)
                     + timedelta(seconds=get_settings().agent_timeout_seconds + 30),
                 },
@@ -112,12 +136,17 @@ async def chat(
                 session_id,
                 types,
             )
-            if "RateLimitError" in types:
+            if isinstance(exc, ProviderCooldown):
+                raise HTTPException(
+                    429, f"Genie is rate limited. Try again in {exc.seconds} seconds.",
+                    headers={"Retry-After": str(exc.seconds)},
+                ) from exc
+            if "RateLimitError" in types or "ProviderCooldown" in types:
                 raise HTTPException(
                     429,
                     "Chatbot is still busy. Would you like to check your cart or try a shorter request in a moment?",
                 ) from exc
-            if "TimeoutError" in types:
+            if "TimeoutError" in types or "APITimeoutError" in types:
                 raise HTTPException(
                     504,
                     "This request took too long. Would you like to check your cart or narrow down your request?",
@@ -148,7 +177,7 @@ async def chat(
             try:
                 await emit("result", await execute(emit))
             except HTTPException as exc:
-                await emit("error", {"message": exc.detail})
+                await emit("error", {"message": exc.detail, "status": exc.status_code})
             except Exception:
                 await emit(
                     "error",

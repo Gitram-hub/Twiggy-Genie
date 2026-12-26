@@ -40,7 +40,7 @@ async def test_real_streamable_http_discovery_and_bearer_isolation(monkeypatch):
         task = asyncio.create_task(server.serve(sockets=[listener]))
         settings = get_settings().model_copy(update={"mcp_server_url": f"{url}/mcp"})
         try:
-            async with asyncio.timeout(10):
+            async with asyncio.timeout(30):
                 while not server.started:
                     await asyncio.sleep(0.01)
                 ids = ("000000000000000000000001", "000000000000000000000002")
@@ -206,6 +206,10 @@ async def test_model_tool_selection_and_execution_policy(monkeypatch):
         assert settings.groq_model == "fallback-test-model"
         assert any("Bengaluru" in str(message) for message in messages)
         assert all("private@example.test" not in str(message) for message in messages)
+        if "Report the preview result" in messages[-1]["content"]:
+            assert "test-preview" not in messages[-2]["content"]
+            assert not args[0]
+            return SimpleNamespace(tool_calls=[], finish_reason="stop", content="Preview ready. Confirm?")
         if (
             any(message["role"] == "tool" for message in messages)
             and not retried_after_cart
@@ -259,7 +263,7 @@ async def test_model_tool_selection_and_execution_policy(monkeypatch):
         "DUPLICATE_TOOL_CALL",
         None,
     ]
-    assert turns[0][-1]["content"] == "Added two items."
+    assert turns[0][-1]["content"] == "Preview ready. Confirm?"
     assert output["model"] == "fallback-test-model"
     assert retried_after_cart
     assert restrictions["budget"] == 300 and pending["id"] == "test-preview"

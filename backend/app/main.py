@@ -31,7 +31,7 @@ async def lifespan(app: FastAPI):
         await close_db()
 
 
-app = FastAPI(title="Chatbot", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Twiggy Genie", version="1.0.0", lifespan=lifespan)
 settings = get_settings()
 app.add_middleware(
     CORSMiddleware,
@@ -39,7 +39,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Request-ID"],
+    expose_headers=["X-Request-ID", "Retry-After"],
 )
 
 @app.middleware("http")
@@ -47,6 +47,8 @@ async def request_id(request, call_next):
     request.state.request_id = uuid4().hex
     response = await call_next(request)
     response.headers["X-Request-ID"] = request.state.request_id
+    if request.url.path.startswith(("/api/", "/mcp")):
+        response.headers["Cache-Control"] = "no-store"
     return response
 
 

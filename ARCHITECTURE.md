@@ -1,15 +1,22 @@
-﻿# Architecture
+# Architecture
 
 ```mermaid
 flowchart LR
-    UI[React chat] --> API[FastAPI Chatbot endpoint]
+    UI[React chat] --> API[FastAPI Genie endpoint]
     API --> State[(MongoDB conversations)]
-    API --> Groq[Groq Chat Completions]
-    API --> Client[Official MCP ClientSession]
+    State --> Context[History and active limits]
+    API --> Context
+    Context --> Groq[Groq Chat Completions]
+    Groq -->|Tool selection| Client[Official MCP ClientSession]
     Client -->|Streamable HTTP| MCP[FastMCP /mcp]
     External[External MCP clients] --> MCP
     REST[FastAPI commerce routes] --> Commerce[CommerceService]
-    MCP --> Commerce
+    MCP --> Guard[JWT ownership and typed input checks]
+    Guard --> Commerce
+    Commerce -->|Validated tool results| Client
+    Client -->|Tool call ID and sanitized observations| Groq
+    Groq -->|Final response| API
+    API -->|Authenticated SSE| UI
     Commerce --> DB[(MongoDB commerce)]
     Worker[Order simulator] --> DB
     DB --> SSE[Order SSE]
@@ -18,11 +25,17 @@ flowchart LR
 
 ## Agent turns
 
-The REST route authenticates the bearer token, scopes the conversation lookup by its owner, and acquires a time-limited MongoDB lease. Chatbot forwards the bearer token, initializes an MCP session, discovers tools and validates the published schemas. Groq extracts constraints only from the current user message, then receives the recent turns, restrictions and discovered tool definitions. The loop validates every proposed call, passes stronger session limits to commerce tools, and executes calls in order. Each provider tool message references the actual call ID.
+The REST route authenticates the bearer token, scopes the conversation lookup by its owner, and acquires a time-limited MongoDB lease. Genie forwards the bearer token, initializes an MCP session, discovers tools and validates the published schemas. Groq extracts constraints only from the current user message, then receives the recent turns, restrictions and discovered tool definitions. The loop validates every proposed call, passes stronger session limits to commerce tools, and executes calls in order. Each provider tool message references the actual call ID.
 
-Tool results are passed as data with catalogue descriptions removed. Size limits apply to individual results and saved history. The agent checks iteration, call, time and token budgets. Groq requests have bounded SDK retries. Mutating MCP calls execute once per accepted call and transport failures end the turn. Completed tool batches are checkpointed for subsequent turns. A failed turn consumes its outstanding approval state to avoid automatic replay.
+Tool results are passed as data with catalogue descriptions removed. Size limits apply to individual results and saved history. The agent checks iteration, call, time and token budgets. The SDK itself does not retry. The orchestrator retries only the failed model stage up to three times within the turn deadline, with a configured fallback and per-process model cooldown. If both models are cooling down, the API reports rate limiting. There is no global quota coordination across workers. Mutating MCP calls execute once per accepted call and transport failures end the turn. Completed tool batches are checkpointed for subsequent turns. A failed turn consumes its outstanding approval state to avoid automatic replay.
 
-The chat route can return JSON or SSE. SSE carries the session ID, tool start and result events, cart and preview state, provider response fragments and the terminal result. Response fragments are buffered until the completion is known to be a final answer. Order streams send the persisted state immediately and on change. The browser reconnects while a nonterminal order is active.
+The chat route can return JSON or SSE. SSE carries the session ID, tool start and result events, cart and preview state, provider response fragments and the terminal result. Response fragments are buffered until the completion is known to be a final answer. Order streams send the persisted state immediately and on change. The browser reconnects while a nonterminal order is active. The UI consumes cart snapshots on chat events, refreshes an open cart on focus and every 15 seconds, and discards outdated previews. A search trace exposes sampled menu items and an effective budget. The UI labels these as search-time matches.
+
+## Memory and ownership
+
+GET /api/agent/conversations reads the latest 40 sessions of the verified JWT subject, returning user text and final answers only. The browser uses a tab cache to retain timestamps and activity, cleared at logout. The server keeps a bounded history per conversation. After switching chats, request a new quote before confirming. The preferences tool derives up to three repeated dishes from the last 20 delivered orders. These hints are never authorizations to purchase.
+
+An explicit standalone budget change replaces the conversation ceiling. The profile maximum still applies to search, cart validation and checkout. Common exclusions have deterministic parsing as a supplement to model extraction. The restaurant clock is real in normal operation. Only the isolated evaluation process fixes the restaurant time, leaving authentication, order simulation and confirmation deadlines on the real clock.
 
 ## Authentication and data
 
@@ -35,23 +48,23 @@ User/cart state is shared across a user's conversations. Conversation histories 
 ```mermaid
 sequenceDiagram
     participant Human
-    participant Chatbot
+    participant Genie
     participant MCP
     participant DB as MongoDB
-    Chatbot->>MCP: preview_order
+    Genie->>MCP: preview_order
     MCP->>DB: Persist user, cart snapshot and expiry
-    Chatbot-->>Human: Show exact preview
-    Human->>Chatbot: Explicit approval in a new turn
+    Genie-->>Human: Show exact preview
+    Human->>Genie: Explicit approval in a new turn
     opt Above ₹2,000
-        Chatbot-->>Human: Request second approval
-        Human->>Chatbot: Confirm high-value order in another turn
+        Genie-->>Human: Request second approval
+        Human->>Genie: Confirm high-value order in another turn
     end
-    Chatbot->>MCP: place_order
+    Genie->>MCP: place_order
     MCP->>DB: Revalidate, claim confirmation, consume cart and create order atomically
-    MCP-->>Chatbot: Persisted order
-    Chatbot-->>Human: Final response
+    MCP-->>Genie: Persisted order
+    Genie-->>Human: Final response
 ```
 
 Cart identity, quantities, prices, address and ETA are checked against the preview. Restrictions and availability are revalidated using current records. MongoDB transaction write conflicts and version checks serialize competing checkout requests. The worker atomically advances each due status with a matching order event. Cancellation updates the order and records its event in one transaction.
 
-FastMCP 1.9.4 serializes Pydantic result envelopes as JSON text in MCP content. Chatbot also accepts structured results from compatible servers. The supported input schema vocabulary matches the registered tools and unknown schema keywords fail discovery. Stored profile limits are deterministic. Session limits depend on the model recognizing the user's language, followed by deterministic validation of the extracted limits.
+FastMCP 1.9.4 serializes Pydantic result envelopes as JSON text in MCP content. Genie also accepts structured results from compatible servers. The supported input schema vocabulary matches the registered tools and unknown schema keywords fail discovery. Stored profile limits are deterministic. Session limits depend on the model recognizing the user's language, followed by deterministic validation of the extracted limits.

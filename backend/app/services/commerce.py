@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -23,7 +24,16 @@ class CommerceService:
 
     async def get_profile(self, user_id: str) -> dict:
         doc = await self.db.users.find_one({"_id": ObjectId(user_id)})
-        return public_id(doc) if doc else {}
+        if not doc:
+            return {}
+        profile = public_id(doc)
+        profile.pop("password_hash", None)
+        favorites = Counter()
+        cursor = self.db.orders.find({"user_id": user_id, "status": "DELIVERED"}, {"items": 1})
+        async for order in cursor.sort("created_at", -1).limit(20):
+            favorites.update({item["name"] for item in order["items"]})
+        profile["frequent_dishes"] = [name for name, count in favorites.most_common(3) if count > 1]
+        return profile
 
     async def search_restaurants(self, user_id: str, city: str | None = None, cuisine: str | None = None,
                                  query: str | None = None, diet: str | None = None,
@@ -55,9 +65,11 @@ class CommerceService:
         effective_budget = min(
             (value for value in (budget, profile.get("budget")) if value is not None), default=None
         )
+        open_found = False
         async for restaurant in self.db.restaurants.find(filters).sort([("rating", -1), ("id", 1)]):
             if is_open_now(restaurant) != (open_status is not False):
                 continue
+            open_found = True
             dish_filter = {"restaurant_id": restaurant["id"], "available": {"$ne": False}}
             if max_price is not None:
                 dish_filter["price"] = {"$lte": max_price}
@@ -87,7 +99,11 @@ class CommerceService:
                 results.append({**public_id(restaurant), "matching_dishes": matching})
                 if len(results) >= limit:
                     break
-        return {"restaurants": results, "count": len(results), "offset": offset, "limit": limit}
+        response = {"restaurants": results, "count": len(results), "offset": offset, "limit": limit}
+        if not results and open_status is not False:
+            response["empty_reason"] = "NO_MATCHING_DISHES" if open_found else "NO_OPEN_RESTAURANTS_FOR_FILTERS"
+        response["effective_budget"] = effective_budget
+        return response
 
     @staticmethod
     def _totals(subtotal):
@@ -230,6 +246,8 @@ class CommerceService:
         if not dish:
             raise LookupError("DISH_NOT_FOUND")
         restaurant = await self.db.restaurants.find_one({"id": dish["restaurant_id"]})
+        if dish.get("available") is False:
+            raise ValueError("DISH_UNAVAILABLE")
         if not restaurant or not is_open_now(restaurant):
             raise ValueError("RESTAURANT_CLOSED")
         cart = await self._get_cart(user_id)
