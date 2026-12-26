@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.dependencies import get_current_user
 from app.db.mongodb import get_db
@@ -29,7 +29,7 @@ async def search_restaurants(q: str | None = None, city: str | None = None,
 async def get_restaurant(restaurant_id: str, user_id: str = Depends(get_current_user)):
     restaurant = await get_db().restaurants.find_one({"id": restaurant_id})
     if not restaurant:
-        return {"code": "NOT_FOUND", "message": "Restaurant not found"}
+        raise HTTPException(404, "Restaurant not found")
     restaurant.pop("_id", None)
     return restaurant
 
@@ -47,4 +47,4 @@ async def get_menu(restaurant_id: str, q: str | None = None, diet: str | None = 
             query=q, max_price=max_price, spice_level=spice_level,
             limit=limit, offset=offset, user_id=user_id, budget=budget, max_eta=max_eta)
     except LookupError as exc:
-        return {"code": str(exc), "message": "Restaurant not found"}
+        raise HTTPException(404, "Restaurant not found") from exc

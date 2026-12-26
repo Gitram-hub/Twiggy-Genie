@@ -564,6 +564,17 @@ textarea {
 .dish button {
   color: #964200;
 }
+.recommendation {
+  overflow-wrap: anywhere;
+}
+.recommendation summary {
+  color: #964200;
+  cursor: pointer;
+  font-weight: 600;
+}
+.recommendation .spread {
+  flex-wrap: wrap;
+}
 .bubble {
   display: flex;
   gap: 10px;

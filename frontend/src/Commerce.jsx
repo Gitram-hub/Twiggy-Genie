@@ -145,7 +145,10 @@ export function Checkout({ quote, second, send, busy }) {
   const expires = Date.parse(quote.confirmation_expires_at);
   const [expired, set] = useState(Date.now() >= expires);
   useEffect(() => {
-    const timer = setTimeout(() => set(true), expires - Date.now());
+    const remaining = expires - Date.now();
+    set(remaining <= 0);
+    if (remaining <= 0) return undefined;
+    const timer = setTimeout(() => set(true), remaining);
     return () => clearTimeout(timer);
   }, [expires]);
   return (

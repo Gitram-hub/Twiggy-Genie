@@ -48,14 +48,22 @@ def is_open_now(restaurant: dict, now: datetime | None = None) -> bool:
 
 def normalize_diet(value: str) -> str:
     value = value.strip().casefold().replace("-", "").replace(" ", "")
-    return {"vegetarian": "veg", "nonvegetarian": "nonveg", "egg": "eggetarian"}.get(value, value)
+    return {
+        "vegetarian": "veg",
+        "vegan": "veg",
+        "plantbased": "veg",
+        "nonvegetarian": "nonveg",
+        "egg": "eggetarian",
+    }.get(value, value)
 
 
 def normalize_allergen(value: str) -> str:
     value = " ".join(value.casefold().replace("_", " ").replace("-", " ").split())
     aliases = {"peanuts": "peanut", "groundnut": "peanut", "groundnuts": "peanut",
                "treenut": "tree nut", "treenuts": "tree nut", "tree nuts": "tree nut",
-               "milk": "dairy", "eggs": "egg", "soybean": "soy", "soybeans": "soy"}
+               "milk": "dairy", "lactose": "dairy", "eggs": "egg",
+               "soybean": "soy", "soybeans": "soy", "wheat": "gluten",
+               "shrimp": "shellfish", "prawn": "shellfish", "prawns": "shellfish"}
     return aliases.get(value, value)
 
 

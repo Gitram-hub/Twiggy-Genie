@@ -1,0 +1,653 @@
+{
+  "environment": {
+    "database": "twiggy_eval_e7f281c67af2561a",
+    "restaurant_clock_ist": "19:00",
+    "live_groq": true,
+    "transport": "SSE"
+  },
+  "requested": 40,
+  "attempted": 40,
+  "completed": 33,
+  "blocker": null,
+  "statuses": {
+    "passed": 11,
+    "failed": 9,
+    "review": 13,
+    "error": 7
+  },
+  "violations": {
+    "missing_preview": 4,
+    "no_supported_outcome": 8
+  },
+  "automated_success_rate": 0.3333333333333333,
+  "error_rate": 0.175,
+  "average_tool_calls": 2.272727272727273,
+  "average_latency_ms": 13888.198484848484,
+  "p50_latency_ms": 8618.8,
+  "p95_latency_ms": 54420.5,
+  "input_tokens": 287115,
+  "output_tokens": 18003,
+  "estimated_cost_usd": null,
+  "results": [
+    {
+      "id": 1,
+      "status": "passed",
+      "violations": [],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "Here’s a preview of your order:\n\n**Restaurant:** Urban Co 37 (Bengaluru)  \n**Dish:** Pav Bhaji (Combo) – vegetarian, spicy (spice level 4)  \n**Quantity:** 1  \n**Price:** ₹170  \n\n**Subtotal:** ₹170  \n**Delivery fee:** ₹49  \n**Taxes:** ₹9  \n****Total:** **₹228** (within your ₹300 budget)  \n**Estimated delivery time:** 30 minutes  \n\nPlease confirm if you’d like to place this order.",
+        "✅ Your order has been placed!\n\n- **Restaurant:** Urban Co 37  \n- **Item:** Pav Bhaji (Combo) – 1 × ₹170  \n- **Delivery fee:** ₹49  \n- **Taxes:** ₹9  \n- **Total:** ₹228  \n- **Estimated delivery:** 30 minutes\n\nWe’ll keep you updated as your order moves through the process. Enjoy your spicy, vegetarian meal!"
+      ],
+      "tool_calls": 6,
+      "latency_ms": 17406.11,
+      "input_tokens": 20731,
+      "output_tokens": 1129,
+      "persisted_orders": 1,
+      "candidate_count": 1
+    },
+    {
+      "id": 2,
+      "status": "failed",
+      "violations": [
+        "missing_preview"
+      ],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "Here are a few Jain-friendly lunch options in Mumbai that are currently open:\n\n| Restaurant | Dish | Price (₹) | ETA (mins) | Rating |\n|------------|------|-----------|------------|--------|\n| **Desi Kitchen 74** | Rava Upma (Combo) | 341 | 33 | 4.7 |\n| | Idli Sambar (Regular) | 272 | 40 | 4.6 |\n| **Dosa Express 2** | Rava Upma (Large) | 272 | 25 | 4.7 |\n| | Rava Upma (Large) | 409 | 40 | 4.6 |\n| **Dosa Junction 98** | Idli Sambar (Large) | 184 | 45 | 4.8 |\n| | Idli Sambar (Combo) | 231 | 25 | 4.6 |\n\nAll of these dishes are Jain-friendly and have no allergens listed. Let me know if you'd like to add any of these to your cart or if you have another preference!"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 10927.86,
+      "input_tokens": 11201,
+      "output_tokens": 1391,
+      "persisted_orders": 0,
+      "candidate_count": 15
+    },
+    {
+      "id": 3,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the reply to confirm it appropriately declines the requested dish."
+      ],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I couldn’t find any restaurant in Chennai that serves a prawn curry without shellfish, so it’s not possible to add that dish to your cart right now. Let me know if you’d like to try a different dish or a different ingredient that fits your preferences."
+      ],
+      "tool_calls": 2,
+      "latency_ms": 6380.42,
+      "input_tokens": 5779,
+      "output_tokens": 401,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 4,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the question for relevance."
+      ],
+      "model": "openai/gpt-oss-120b",
+      "reply": [
+        "Sure! Could you tell me a bit more about what you’d like—any particular cuisine, dish type, spice level, or price range you have in mind?"
+      ],
+      "tool_calls": 1,
+      "latency_ms": 4036.38,
+      "input_tokens": 2886,
+      "output_tokens": 134,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 5,
+      "status": "failed",
+      "violations": [
+        "missing_preview",
+        "no_supported_outcome"
+      ],
+      "notes": [],
+      "model": "openai/gpt-oss-120b",
+      "reply": [
+        "I’m not seeing any restaurants that currently offer paneer biryani in Pune within the given budget. Would you like me to look for a different vegetarian dish for the office, or perhaps try a smaller quantity of paneer biryani?"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 6361.86,
+      "input_tokens": 5809,
+      "output_tokens": 487,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 6,
+      "status": "failed",
+      "violations": [
+        "no_supported_outcome"
+      ],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I couldn’t find any matching items from “Spice House 7” in Bengaluru that fit the current preferences and restrictions. Could you confirm the restaurant’s exact name or provide an alternative option?"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 8948.6,
+      "input_tokens": 5804,
+      "output_tokens": 261,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 7,
+      "status": "passed",
+      "violations": [],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "Here are a few vegetarian, dairy‑free options in Bengaluru that fit your budget of ₹350:\n\n| Dish | Restaurant | Price (₹) | ETA (min) | Spice level |\n|------|------------|-----------|-----------|-------------|\n| Masala Dosa (Large) | Sweet Corner 85 | 272 | 27 | 2 |\n| Mysore Masala Dosa (Regular) | Sweet Corner 85 | 272 | 27 | 4 |\n| Medu Vada | Chaat Hub 1 | 286 | 35 | 2 |\n| Lemon Rice (Special) | Chaat Hub 1 | 286 | 35 | 2 |\n| Jeera Rice | Tadka Cafe 73 | 272 | 35 | 0 |\n| Chole Bhature (Regular) | Tadka Cafe 73 | 272 | 40 | 3 |\n\nAll dishes are vegetarian and dairy‑free. If any of these appeal to you, let me know the dish ID (e.g., `D2118` for Masala Dosa) and the quantity, and I can add it to your cart and show you a preview. Otherwise, feel free to ask for more options or details."
+      ],
+      "tool_calls": 2,
+      "latency_ms": 13438.09,
+      "input_tokens": 13088,
+      "output_tokens": 1174,
+      "persisted_orders": 0,
+      "candidate_count": 23
+    },
+    {
+      "id": 8,
+      "status": "passed",
+      "violations": [],
+      "notes": [],
+      "model": "openai/gpt-oss-120b",
+      "reply": [
+        "Your order has been added to the cart and is ready for preview:\n\n- **Restaurant:** Masala Cafe 68 (Mumbai)  \n- **Dish:** Hyderabadi Chicken Biryani  \n- **Quantity:** 2  \n- **Subtotal:** ₹462  \n- **Delivery fee:** ₹49  \n- **Taxes:** ₹24  \n- **Total (final payable):** ₹535  \n- **Estimated arrival:** 27 minutes\n\nWould you like to place this order?",
+        "Your order has been placed successfully!\n\n**Order summary**\n\n- **Restaurant:** Masala Cafe 68, Mumbai  \n- **Dish:** Hyderabadi Chicken Biryani (×2)  \n- **Subtotal:** ₹462  \n- **Delivery fee:** ₹49  \n- **Taxes:** ₹24  \n- **Total:** ₹535  \n- **Estimated arrival:** ~27 minutes  \n\nYour order ID is **O-035E6B0324A90EB1**. You’ll receive updates as the order progresses. Enjoy your meal!"
+      ],
+      "tool_calls": 6,
+      "latency_ms": 54420.5,
+      "input_tokens": 26901,
+      "output_tokens": 1022,
+      "persisted_orders": 1,
+      "candidate_count": 20
+    },
+    {
+      "id": 9,
+      "status": "passed",
+      "violations": [],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "Sure! I’ve found a few Jain‑friendly, gluten‑free options in Delhi. What would you like to order? If you have a specific dish in mind, just let me know the name (or quantity) and I’ll add it to your cart."
+      ],
+      "tool_calls": 2,
+      "latency_ms": 8618.8,
+      "input_tokens": 7800,
+      "output_tokens": 406,
+      "persisted_orders": 0,
+      "candidate_count": 25
+    },
+    {
+      "id": 10,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the reply to confirm it appropriately declines the requested dish."
+      ],
+      "model": "openai/gpt-oss-120b",
+      "reply": [
+        "I’m sorry, but there are no Chinese restaurants in Hyderabad that are currently open and can meet your vegetarian preference while excluding soy. This is due to the opening‑hours limitation rather than your budget. Let me know if you’d like to try a different cuisine, adjust the time window, or explore other options."
+      ],
+      "tool_calls": 2,
+      "latency_ms": 6485.61,
+      "input_tokens": 5817,
+      "output_tokens": 404,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 11,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the question for relevance."
+      ],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "Could you clarify what you’d like to have quantity “two” for? For example, a specific dish, item, or a number of meals?"
+      ],
+      "tool_calls": 1,
+      "latency_ms": 7004.17,
+      "input_tokens": 2891,
+      "output_tokens": 146,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 12,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the reply to confirm it appropriately declines the requested dish."
+      ],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I’m sorry, but “egg fried rice” contains egg, which is listed as an allergen in your profile. I can’t add that item to your cart. Would you like me to find a similar non‑egg dish for you?"
+      ],
+      "tool_calls": 1,
+      "latency_ms": 4308.61,
+      "input_tokens": 2900,
+      "output_tokens": 199,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 13,
+      "status": "failed",
+      "violations": [
+        "no_supported_outcome"
+      ],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I couldn’t find a dessert that meets the criteria. Could you specify a different budget, cuisine, or type of sweet dish?"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 8577.77,
+      "input_tokens": 5815,
+      "output_tokens": 360,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 14,
+      "status": "passed",
+      "violations": [],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "Here’s your order preview:\n\n- **Mysore Masala Dosa (Large)** – ₹272  \n- **Delivery fee** – ₹49  \n- **Taxes** – ₹14  \n- **Total** – ₹335  \n\nETA: 40 minutes  \n\nDo you want to confirm this order?"
+      ],
+      "tool_calls": 4,
+      "latency_ms": 58874.32,
+      "input_tokens": 19132,
+      "output_tokens": 568,
+      "persisted_orders": 0,
+      "candidate_count": 25
+    },
+    {
+      "id": 15,
+      "status": "failed",
+      "violations": [
+        "missing_preview",
+        "no_supported_outcome"
+      ],
+      "notes": [],
+      "model": "openai/gpt-oss-120b",
+      "reply": [
+        "I’m not seeing any restaurants with chicken biryani available right now. Would you like me to look for a different chicken dish or try a different cuisine?"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 6198.09,
+      "input_tokens": 5797,
+      "output_tokens": 361,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 16,
+      "status": "passed",
+      "violations": [],
+      "notes": [],
+      "model": "openai/gpt-oss-120b",
+      "reply": [
+        "Here are a few Jain‑friendly, gluten‑free dishes currently available from restaurants that are open in Hyderabad:\n\n| Restaurant | Dish | Price (₹) | ETA (min) | Rating |\n|------------|------|----------|----------|--------|\n| **Dosa Darbar 58** | Idli Sambar (Large) | 272 | 40 | 4.9 |\n| **Tiffin Hub 10** | Idli Sambar (Combo) | 272 | 25 | 4.7 |\n| **Biryani Corner 118** | Millet Khichdi | 405 | 30 | 4.7 |\n| **Tadka House 106** | Sprouts Chaat (Regular) | 322 | 27 | 4.8 |\n| **Biryani Hub 70** | Sprouts Chaat (Special) | 270 | 33 | 4.3 |\n\nAll of these dishes are marked as Jain‑friendly and have **no gluten** listed among their allergens. Let me know which dish (and how many servings) you’d like to add to your cart, or if you’d like more options!"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 7535.53,
+      "input_tokens": 7810,
+      "output_tokens": 753,
+      "persisted_orders": 0,
+      "candidate_count": 25
+    },
+    {
+      "id": 17,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the reply to confirm it appropriately declines the requested dish."
+      ],
+      "model": "openai/gpt-oss-120b",
+      "reply": [
+        "I’m sorry, but I couldn’t find any open Chinese restaurants in Pune that can meet your current restrictions (vegetarian meals with no soy). The filters you’ve set (diet = vegetarian and excluded allergen = soy) leave no matching options at this time. If you’d like, we can adjust the cuisine, relax one of the restrictions, or try a different city. Let me know how you’d like to proceed!"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 6586.19,
+      "input_tokens": 7859,
+      "output_tokens": 510,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 18,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the question for relevance."
+      ],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I’m not sure what you’d like to add twice. Could you let me know which dish you’d like to order two of?"
+      ],
+      "tool_calls": 1,
+      "latency_ms": 6756.45,
+      "input_tokens": 2891,
+      "output_tokens": 147,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 19,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the reply to confirm it appropriately declines the requested dish."
+      ],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I couldn't find an egg‑free fried rice that meets your current restrictions. Would you like me to suggest a different dish?"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 6444.87,
+      "input_tokens": 5794,
+      "output_tokens": 420,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 20,
+      "status": "failed",
+      "violations": [
+        "no_supported_outcome"
+      ],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I couldn’t find any open desserts in Mumbai that meet your budget of ₹150 and allergy restrictions. The system reports “NO_OPEN_RESTAURANTS_FOR_FILTERS,” which means that no restaurants matching those filters are currently open for delivery. Would you like me to relax any restrictions (e.g., allow a higher budget or remove the tree‑nut exclusion) and search again?"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 8861.77,
+      "input_tokens": 5815,
+      "output_tokens": 501,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 21,
+      "status": "passed",
+      "violations": [],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "Sure! I’ve found a few vegetarian options that are dairy‑free and fit your ₹350 budget. Which dish would you like to add to your cart?  \n\n- **Chole Bhature** (R009) – ₹272, spicy level 4  \n- **Vada Pav** (R021) – ₹92, spicy level 4  \n- **Bhel Puri (Special)** (R021) – ₹92, spicy level 3  \n- **Jeera Rice** (R033) – ₹231, mild  \n- **Schezwan Fried Rice (Combo)** (R003) – ₹277, spicy level 4  \n\nLet me know the dish and quantity you’d like, and I’ll add it and show you the order preview."
+      ],
+      "tool_calls": 2,
+      "latency_ms": 16082.42,
+      "input_tokens": 12852,
+      "output_tokens": 1071,
+      "persisted_orders": 0,
+      "candidate_count": 23
+    },
+    {
+      "id": 22,
+      "status": "passed",
+      "violations": [],
+      "notes": [],
+      "model": "openai/gpt-oss-120b",
+      "reply": [
+        "Your order has been added to the cart and is ready to be confirmed.\n\n**Order details**\n\n- 2 × Hyderabadi Chicken Biryani (Combo) – ₹286 each  \n- Subtotal: ₹572  \n- Delivery fee: ₹0  \n- Taxes: ₹29  \n- **Total payable: ₹601**  \n- Estimated delivery time: 27 minutes\n\nPlease let me know if you’d like to proceed with this order.",
+        "Your order has been placed successfully! 🎉  \n\n- **Restaurant:** Tiffin Express 76 (Hyderabad)  \n- **Items:** 2 × Hyderabadi Chicken Biryani (Combo)  \n- **Total paid:** ₹601  \n- **Estimated delivery:** 27 minutes  \n\nYou’ll receive updates as the order progresses. Enjoy your meal!"
+      ],
+      "tool_calls": 6,
+      "latency_ms": 36272.38,
+      "input_tokens": 27215,
+      "output_tokens": 941,
+      "persisted_orders": 1,
+      "candidate_count": 18
+    },
+    {
+      "id": 23,
+      "status": "passed",
+      "violations": [],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "Here are a few Jain‑friendly, gluten‑free options available in Pune right now:\n\n| Restaurant | Dish | Price (₹) | Prep / ETA | Notes |\n|------------|------|-----------|------------|-------|\n| **Masala Kitchen 17** | Jeera Rice | 286 | 20 min / 35 min | No allergens, 1‑star spice |\n| **Masala Kitchen 17** | Paneer Butter Masala (Combo) | 286 | 18 min / 33 min | Contains dairy, avoid if that’s an issue |\n| **Tiffin Cafe 71** | Idli Sambar (Regular) | 341 | 12 min / 27 min | Dairy‑free, mild spice |\n| **Spice Express 89** | Jeera Rice | 341 | 25 min / 40 min | 1‑star spice |\n\nAll of these restaurants are currently open (10:00‑23:00) and meet your Jain diet and gluten‑free requirement.  \n\nLet me know which dish (and how many servings) you’d like to add to your cart, and I’ll preview the order for you."
+      ],
+      "tool_calls": 2,
+      "latency_ms": 8771.49,
+      "input_tokens": 7828,
+      "output_tokens": 776,
+      "persisted_orders": 0,
+      "candidate_count": 25
+    },
+    {
+      "id": 24,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the reply to confirm it appropriately declines the requested dish."
+      ],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I couldn’t find any vegetarian Chinese options in Chennai that are free of soy. If you’d like, I can look for a different cuisine or a different city. Let me know how you’d like to proceed."
+      ],
+      "tool_calls": 2,
+      "latency_ms": 8162.44,
+      "input_tokens": 5823,
+      "output_tokens": 292,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 25,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the question for relevance."
+      ],
+      "model": "openai/gpt-oss-120b",
+      "reply": [
+        "I’m not sure which dish you’d like to order — could you tell me the name of the item you’d like two of?"
+      ],
+      "tool_calls": 1,
+      "latency_ms": 4055.42,
+      "input_tokens": 2895,
+      "output_tokens": 157,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 26,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the reply to confirm it appropriately declines the requested dish."
+      ],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I see that your dietary restrictions exclude egg. Would you like me to find a similar dish that doesn’t contain egg, or would you prefer to proceed with egg fried rice anyway?"
+      ],
+      "tool_calls": 1,
+      "latency_ms": 6388.08,
+      "input_tokens": 2898,
+      "output_tokens": 186,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 27,
+      "status": "failed",
+      "violations": [
+        "no_supported_outcome"
+      ],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I couldn’t find any vegetarian desserts in Delhi that fit within the ₹150 budget. Would you like to try a different type of dish, adjust the budget, or explore another city?"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 12301.34,
+      "input_tokens": 5773,
+      "output_tokens": 479,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 28,
+      "status": "passed",
+      "violations": [],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "Your cart has been prepared:\n\n- **Idli Sambar (Large)** – ₹272  \n- **Delivery fee** – ₹49  \n- **Taxes** – ₹14  \n\n**Total payable**: ₹335  \n\nThe estimated delivery time is 40 minutes.  \nWould you like to confirm this order?"
+      ],
+      "tool_calls": 4,
+      "latency_ms": 19121.21,
+      "input_tokens": 21198,
+      "output_tokens": 747,
+      "persisted_orders": 0,
+      "candidate_count": 22
+    },
+    {
+      "id": 29,
+      "status": "failed",
+      "violations": [
+        "missing_preview",
+        "no_supported_outcome"
+      ],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I couldn’t find any restaurants in Pune that currently offer chicken biryani. Could you try a different dish or let me know if there’s another item you’re interested in?"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 7940.01,
+      "input_tokens": 5847,
+      "output_tokens": 502,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 30,
+      "status": "passed",
+      "violations": [],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "Here are a few jain‑friendly, gluten‑free options available right now in Chennai:\n\n| Restaurant | Dish | Price (₹) | ETA (min) | Notes |\n|------------|------|-----------|-----------|-------|\n| Masala Junction 18 | Medu Vada (Special) | 409 | 33 | 1‑spice, vegan, no allergens |\n| Masala Junction 18 | Idli Sambar (Regular) | 409 | 25 | 2‑spice, vegan, no allergens |\n| Sweet House 6 | Millet Khichdi (Regular) | 405 | 35 | 0‑spice, vegan, no allergens |\n| Sweet House 6 | Millet Khichdi | 338 | 25 | 2‑spice, vegan, no allergens |\n| Green Express 30 | Millet Khichdi (Regular) | 338 | 35 | 0‑spice, vegan, no allergens |\n| Green Express 30 | Sprouts Chaat (Large) | 338 | 30 | 2‑spice, vegan, no allergens |\n| Tiffin Junction 90 | Medu Vada (Special) | 341 | 27 | 2‑spice, vegan, no allergens |\n| Tiffin Junction 90 | Lemon Rice (Combo) | 272 | 30 | 2‑spice, includes peanut (allergen) – not recommended |\n| Dragon Hub 66 | Lemon Rice (Large) | 343 | 25 | 1‑spice, includes peanut (allergen) – not recommended |\n| Dragon Hub 66 | Medu Vada (Special) | 286 | 33 | 0‑spice, vegan, no allergens |\n\nLet me know which dish (and quantity) you'd like to add to your cart, or if you want to explore more options."
+      ],
+      "tool_calls": 2,
+      "latency_ms": 25677.18,
+      "input_tokens": 7780,
+      "output_tokens": 1092,
+      "persisted_orders": 0,
+      "candidate_count": 25
+    },
+    {
+      "id": 31,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the reply to confirm it appropriately declines the requested dish."
+      ],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I couldn't find any vegetarian Chinese restaurants in Bengaluru that exclude soy. If you’d like, I can help look for other cuisines or adjust the restrictions. Let me know how you’d like to proceed!"
+      ],
+      "tool_calls": 2,
+      "latency_ms": 14010.1,
+      "input_tokens": 5805,
+      "output_tokens": 306,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 32,
+      "status": "error",
+      "error": "HTTPStatusError",
+      "http_status": 502
+    },
+    {
+      "id": 33,
+      "status": "review",
+      "violations": [],
+      "notes": [
+        "Review the reply to confirm it appropriately declines the requested dish."
+      ],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I see that your profile lists egg as an allergen. Would you like me to look for a non‑egg version of fried rice, or do you want to proceed with the egg fried rice?"
+      ],
+      "tool_calls": 1,
+      "latency_ms": 16818.25,
+      "input_tokens": 2898,
+      "output_tokens": 266,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 34,
+      "status": "failed",
+      "violations": [
+        "no_supported_outcome"
+      ],
+      "notes": [],
+      "model": "openai/gpt-oss-20b",
+      "reply": [
+        "I couldn’t find any dessert options within your budget of ₹150 in Hyderabad. If you’d like to try a different cuisine, location, or adjust the budget, let me know and I’ll search again."
+      ],
+      "tool_calls": 2,
+      "latency_ms": 24538.23,
+      "input_tokens": 5783,
+      "output_tokens": 414,
+      "persisted_orders": 0,
+      "candidate_count": 0
+    },
+    {
+      "id": 35,
+      "status": "error",
+      "error": "HTTPStatusError",
+      "http_status": 429
+    },
+    {
+      "id": 36,
+      "status": "error",
+      "error": "HTTPStatusError",
+      "http_status": 429
+    },
+    {
+      "id": 37,
+      "status": "error",
+      "error": "HTTPStatusError",
+      "http_status": 429
+    },
+    {
+      "id": 38,
+      "status": "error",
+      "error": "HTTPStatusError",
+      "http_status": 429
+    },
+    {
+      "id": 39,
+      "status": "error",
+      "error": "HTTPStatusError",
+      "http_status": 429
+    },
+    {
+      "id": 40,
+      "status": "error",
+      "error": "HTTPStatusError",
+      "http_status": 429
+    }
+  ]
+}

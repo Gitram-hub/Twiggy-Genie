@@ -27,7 +27,11 @@ class ChatRequest(BaseModel):
 def public_messages(turns):
     # Do not expose system, tool, or intermediate assistant messages.
     return [
-        {"mine": entry["role"] == "user", "text": entry["content"]}
+        {
+            "mine": entry["role"] == "user",
+            "text": entry["content"],
+            **({"recommendations": entry["recommendations"]} if entry.get("recommendations") else {}),
+        }
         for turn in turns for entry in turn
         if entry.get("role") in {"user", "assistant"} and not entry.get("tool_calls")
         and isinstance(entry.get("content"), str) and entry["content"]

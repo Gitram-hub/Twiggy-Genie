@@ -38,10 +38,10 @@ async def update_profile(payload: ProfileUpdate, user_id: str = Depends(get_curr
     if "city" in updates:
         updates["city"] = normalize_city(updates["city"])
         if updates["city"] not in ALLOWED_CITIES:
-            return {"detail": "Invalid city"}
+            raise HTTPException(422, "Invalid city")
     if "diet" in updates:
         updates["diet"] = normalize_diet(updates["diet"])
     if "diet" in updates and updates["diet"] not in ALLOWED_DIETS:
-        return {"detail": "Invalid diet"}
+        raise HTTPException(422, "Invalid diet")
     await get_db().users.update_one({"_id": ObjectId(user_id)}, {"$set": updates})
     return await get_profile(user_id)

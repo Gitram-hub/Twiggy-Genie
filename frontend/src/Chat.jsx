@@ -37,6 +37,90 @@ const prompts = [
   [MapPin, "Track my latest order"],
 ];
 const blank = () => ({ messages: [], id: null });
+const dietLabels = {
+  veg: "Vegetarian",
+  jain: "Jain",
+  eggetarian: "Eggetarian",
+  egg: "Contains egg",
+  nonveg: "Non-vegetarian",
+};
+
+function AddDish({ dish, send, busy }) {
+  if (!send) return null;
+  return (
+    <button
+      disabled={busy}
+      onClick={() => send(`Add one ${dish.name} (${dish.id}) from ${dish.restaurant} to my cart only.`)}
+    >
+      <Plus size={16} />
+      Add to cart
+    </button>
+  );
+}
+
+function RecommendationCards({ dishes, send, busy }) {
+  return (
+    <section className="matches" aria-label="Recommended dishes">
+      {dishes.map((dish) => {
+        const { budget, diet, allergens, spice, delivery } = dish.why;
+        return (
+          <article className="dish recommendation" key={dish.id}>
+            <div className="spread">
+              <strong>{dish.name}</strong>
+              <b>{dish.price == null ? "Price unavailable" : `₹${dish.price}`}</b>
+            </div>
+            <p>
+              {dish.restaurant} · {dish.rating == null ? "Rating unavailable" : `★ ${dish.rating}/5`}
+              {" · "}
+              {dish.eta_minutes == null ? "Delivery estimate unavailable" : `Est. ${dish.eta_minutes} min`}
+            </p>
+            <details>
+              <summary>Why this recommendation?</summary>
+              <p>
+                <b>Budget</b>{" · "}
+                {budget.total == null ? "Total unavailable." :
+                  `₹${budget.total} for one dish (₹${budget.tax} tax + ₹${budget.delivery} delivery).`}
+                {budget.matches != null &&
+                  ` ${budget.matches ? "Within" : "Above"} the ₹${budget.limit} budget for one dish.`}
+              </p>
+              <p>
+                <b>Diet</b>{" · "}
+                {dietLabels[diet.type] || "Diet information unavailable"}
+                {diet.jain_friendly && " · Listed as Jain-friendly"}
+                {diet.matches != null &&
+                  ` · ${diet.matches ? "Matches" : "Does not match"} the ${diet.filters.map((filter) => dietLabels[filter]).join(" and ")} filter.`}
+              </p>
+              <p>
+                <b>Allergens</b>{" · "}
+                {allergens.listed == null ? "Catalogue allergen information unavailable." :
+                  allergens.listed.length ? `Listed allergens include ${allergens.listed.join(", ")}.` :
+                    "The catalogue lists no allergens."}
+                {allergens.matches === true &&
+                  ` No catalogue match for excluded allergens (${allergens.excluded.join(", ")}). Cross-contact is unknown.`}
+                {allergens.matches === false && " Conflicts with an allergen exclusion."}
+              </p>
+              <p>
+                <b>Spice</b>{" · "}
+                {spice.level == null ? "Spice level unavailable." : `Catalogue level ${spice.level}/5.`}
+                {spice.matches != null &&
+                  ` ${spice.matches ? "Matches" : "Does not match"} the ${spice.exact == null ? `minimum ${spice.minimum}` : `level ${spice.exact}`} spice filter.`}
+              </p>
+              <p>
+                <b>Delivery</b>{" · "}
+                {dish.eta_minutes == null ? "Estimate unavailable." : `Estimated ${dish.eta_minutes} min.`}
+                {delivery.matches != null &&
+                  ` ${delivery.matches ? "Within" : "Above"} the ${delivery.limit} min limit.`}
+                {delivery.uses_fallback && " Uses a default travel time."}
+              </p>
+            </details>
+            <AddDish dish={dish} send={send} busy={busy} />
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
 function SearchSummary({ trace, send, busy }) {
   const result = trace?.findLast(
     (t) => t.tool === "search_restaurants" && t.status === "ok",
@@ -66,25 +150,7 @@ function SearchSummary({ trace, send, busy }) {
               <p>
                 Listed allergens · {d.allergens?.join(", ") || "None listed"}
               </p>
-              {send && (
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    send(
-                      "Add one " +
-                        d.name +
-                        " (" +
-                        d.id +
-                        ") from " +
-                        d.restaurant +
-                        " to my cart only.",
-                    )
-                  }
-                >
-                  <Plus size={16} />
-                  Add to cart
-                </button>
-              )}
+              <AddDish dish={d} send={send} busy={busy} />
             </div>
           ))}
         </>
@@ -112,7 +178,11 @@ function Bubble({ message: m, send, busy }) {
             {m.text}
           </Markdown>
         )}
-        <SearchSummary trace={m.trace} send={send} busy={busy} />
+        {m.recommendations?.length > 0 ? (
+          <RecommendationCards dishes={m.recommendations} send={send} busy={busy} />
+        ) : (
+          <SearchSummary trace={m.trace} send={send} busy={busy} />
+        )}
         <div className="row">
           {m.time && (
             <small>
@@ -361,6 +431,9 @@ export default function Chat({ api, user, logout, notice }) {
             case "response_delta":
               write((s) => s + data.text);
               break;
+            case "response_reset":
+              write("");
+              break;
             case "cart":
               fill(data);
               if (!pending) show("Cart");
@@ -380,7 +453,7 @@ export default function Chat({ api, user, logout, notice }) {
                 id: data.session_id || next.id,
                 messages: [
                   ...next.messages,
-                  { text: data.reply, time: Date.now(), trace },
+                  { text: data.reply, time: Date.now(), trace, recommendations: data.recommendations },
                 ],
               };
               if (data.order) {
@@ -618,7 +691,11 @@ export default function Chat({ api, user, logout, notice }) {
               send={i === thread.messages.length - 1 && !preview ? send : null}
             />
           ))}
-          {draft && <div className="content">{draft}</div>}
+          {draft && (
+            <div className="content">
+              {draft.replace(/\[\[dish:[\s\S]*$|\[\[(?:d|di|dis|dish)?$|\[$/, "")}
+            </div>
+          )}
           {progress && <p role="status">{progress}</p>}
           {preview && (
             <Checkout quote={preview} second={second} busy={busy} send={send} />

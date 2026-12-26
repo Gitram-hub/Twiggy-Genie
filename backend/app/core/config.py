@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -20,6 +21,9 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
     groq_fallback_model: str = ""
+    groq_timeout_seconds: int = Field(default=25, ge=1, le=120)
+    groq_max_retries: int = Field(default=3, ge=0, le=6)
+    groq_min_request_interval_seconds: float = Field(default=2.1, ge=0, le=60)
     mcp_server_url: str = "http://127.0.0.1:8000/mcp"
     max_agent_iterations: int = Field(default=10, ge=1, le=30)
     max_agent_tool_calls: int = Field(default=20, ge=1, le=100)
@@ -36,14 +40,31 @@ class Settings(BaseSettings):
         if self.jwt_algorithm not in {"HS256", "HS384", "HS512"}:
             raise ValueError("Use a supported HMAC algorithm.")
         if not self.mcp_server_url.startswith("https://"):
-            from urllib.parse import urlsplit
             url = urlsplit(self.mcp_server_url)
             if url.scheme != "http" or url.hostname not in {"127.0.0.1", "::1", "localhost"}:
                 raise ValueError("Use HTTPS for a remote MCP server.")
-        if self.production and (
-            len(self.jwt_secret) < 32 or self.jwt_secret == "change-this-in-production-to-a-long-random-secret"
-        ):
-            raise ValueError("Set a unique JWT_SECRET with at least 32 characters for production.")
+        if self.production:
+            if len(self.jwt_secret) < 32 or self.jwt_secret in {
+                "development-only-change-me",
+                "change-this-in-production-to-a-long-random-secret",
+            }:
+                raise ValueError("Set a unique JWT_SECRET with at least 32 characters for production.")
+            origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+            def valid_origin(origin):
+                parsed = urlsplit(origin)
+                return (
+                    parsed.scheme == "https"
+                    and bool(parsed.netloc)
+                    and not parsed.path
+                    and not parsed.query
+                    and not parsed.fragment
+                    and "*" not in parsed.netloc
+                    and parsed.username is None
+                    and parsed.password is None
+                )
+
+            if not origins or any(not valid_origin(origin) for origin in origins):
+                raise ValueError("Set explicit HTTPS CORS_ORIGINS for production.")
         return self
 
 

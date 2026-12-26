@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import App from "./App";
 import { key, client } from "./api";
+import { Checkout } from "./Commerce";
 const token =
   "test." +
   btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 1000 })) +
@@ -152,6 +153,53 @@ test("resume a server conversation and render only returned menu matches", async
   expect(sent.session_id).toBe("saved");
   expect(screen.getByText("₹125")).toBeTruthy();
 });
+test("stream and restore recommendation cards with catalogue explanations", async () => {
+  const recommendations = [{
+    id: "D1", name: "Pepper Soup", restaurant: "Kitchen", price: 200,
+    rating: 4.5, eta_minutes: 18,
+    why: {
+      budget: { total: 259, delivery: 49, tax: 10, limit: 260, matches: true },
+      diet: { type: "veg", filters: ["veg"], matches: true },
+      allergens: { listed: null, excluded: [], matches: null },
+      spice: { level: 4, minimum: 4, matches: true },
+      delivery: { limit: 30, matches: true },
+    },
+  }];
+  const reply = "Here is my pick.";
+  vi.stubGlobal("fetch", async (url) => {
+    if (url.endsWith("/profile")) return Response.json(profile);
+    if (url.endsWith("/conversations")) return Response.json([{
+      id: "saved",
+      updated: new Date().toISOString(),
+      messages: [
+        { mine: true, text: "Earlier meal" },
+        { mine: false, text: reply, recommendations },
+      ],
+    }]);
+    return stream(
+      ["response_delta", { text: reply + " [[dish:D1]]" }],
+      ["result", { session_id: "new", reply, recommendations }],
+    );
+  });
+  start("/chat", true);
+  fireEvent.change(await screen.findByLabelText("Message"), {
+    target: { value: "Recommend a meal" },
+  });
+  fireEvent.click(screen.getByLabelText("Send"));
+  await screen.findByText("Pepper Soup");
+  expect(screen.getByText("₹200")).toBeTruthy();
+  expect(screen.getByText("Kitchen · ★ 4.5/5 · Est. 18 min")).toBeTruthy();
+  const summary = screen.getByText("Why this recommendation?");
+  expect(summary.parentElement.open).toBe(false);
+  fireEvent.click(summary);
+  expect(summary.parentElement.open).toBe(true);
+  expect(screen.getByText(/₹259 for one dish/)).toBeTruthy();
+  expect(screen.getByText(/Catalogue allergen information unavailable/)).toBeTruthy();
+  expect(screen.queryByText(/\[\[dish:/)).toBeNull();
+  fireEvent.click(await screen.findByText("Earlier meal"));
+  expect(await screen.findByText("Pepper Soup")).toBeTruthy();
+});
+
 test("cart preview, separate approvals, tracking and local chat switching", async () => {
   const turns = [];
   vi.stubGlobal(
@@ -214,6 +262,28 @@ test("incomplete streams fail without replay", async () => {
     client(token)("agent/chat", "POST", {}, undefined, () => {}),
   ).rejects.toThrow("interrupted");
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+test("retry reset removes provisional assistant text", async () => {
+  vi.stubGlobal("fetch", async (url) => {
+    if (url.endsWith("/profile")) return Response.json(profile);
+    if (url.endsWith("/conversations")) return Response.json([]);
+    return stream(
+      ["session", { session_id: "retry" }],
+      ["response_delta", { text: "Provisional answer" }],
+      ["response_reset", {}],
+      ["response_delta", { text: "Final answer" }],
+      ["result", { session_id: "retry", reply: "Final answer" }],
+    );
+  });
+  start("/chat", true);
+  fireEvent.change(await screen.findByLabelText("Message"), {
+    target: { value: "Hello" },
+  });
+  fireEvent.click(screen.getByLabelText("Send"));
+  await waitFor(() =>
+    expect(screen.getAllByText("Final answer").length).toBeGreaterThan(0),
+  );
+  expect(screen.queryByText("Provisional answer")).toBeNull();
 });
 test("phone drawers and cart changes invalidate a preview", async () => {
   vi.stubGlobal("innerWidth", 390);
@@ -288,4 +358,22 @@ test("order history hides cancellation after dispatch", async () => {
   start("/orders", true);
   await screen.findByText("Track order");
   expect(screen.queryByText("Cancel order")).toBeNull();
+});
+test("a fresh checkout preview replaces an expired preview", async () => {
+  const expired = {
+    ...preview,
+    confirmation_expires_at: new Date(Date.now() - 1000).toISOString(),
+  };
+  const fresh = {
+    ...preview,
+    confirmation_expires_at: new Date(Date.now() + 60000).toISOString(),
+  };
+  const view = render(
+    <Checkout quote={expired} second={false} send={vi.fn()} busy={false} />,
+  );
+  expect(screen.getByText(/Preview expired/)).toBeTruthy();
+  view.rerender(
+    <Checkout quote={fresh} second={false} send={vi.fn()} busy={false} />,
+  );
+  expect(await screen.findByText("Confirm order")).toBeTruthy();
 });

@@ -7,6 +7,7 @@ from pydantic import BaseModel, EmailStr, Field
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
+from app.core.config import get_settings
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.mongodb import get_db
 from app.services.guardrails import ALLOWED_CITIES, ALLOWED_DIETS, normalize_city, normalize_diet
@@ -26,6 +27,20 @@ async def throttle(request: Request, action: str, maximum: int):
     )
     if hits["count"] > maximum:
         raise HTTPException(429, "Too many requests", headers={"Retry-After": "60"})
+
+
+async def create_user_with_cart(db, document: dict) -> str:
+    async def create(session):
+        result = await db.users.insert_one(document, session=session)
+        user_id = str(result.inserted_id)
+        await db.carts.insert_one(
+            {"user_id": user_id, "items": [], "restaurant_id": None, "version": 1},
+            session=session,
+        )
+        return user_id
+
+    async with await db.client.start_session() as session:
+        return await session.with_transaction(create)
 
 
 class SignupRequest(BaseModel):
@@ -69,11 +84,9 @@ async def signup(payload: SignupRequest, request: Request):
     document["diet"] = diet
     document["password_hash"] = await asyncio.to_thread(hash_password, document.pop("password"))
     try:
-        result = await db.users.insert_one(document)
+        user_id = await create_user_with_cart(db, document)
     except DuplicateKeyError as exc:
         raise HTTPException(409, "Email already registered") from exc
-    user_id = str(result.inserted_id)
-    await db.carts.insert_one({"user_id": user_id, "items": [], "restaurant_id": None, "version": 1})
     return {"access_token": create_access_token(user_id), "token_type": "bearer", "user_id": user_id}
 
 
@@ -90,6 +103,8 @@ async def login(payload: LoginRequest, request: Request):
 
 @router.post("/api/eval/token")
 async def eval_token(payload: EvalTokenRequest, request: Request):
+    if get_settings().production:
+        raise HTTPException(404, "Not found")
     city = normalize_city(payload.city)
     diet = normalize_diet(payload.diet)
     if diet not in ALLOWED_DIETS:
@@ -108,7 +123,5 @@ async def eval_token(payload: EvalTokenRequest, request: Request):
         "address": f"Central {city}",
         "eval_profile": True,
     }
-    result = await db.users.insert_one(token_profile)
-    user_id = str(result.inserted_id)
-    await db.carts.insert_one({"user_id": user_id, "items": [], "restaurant_id": None, "version": 1})
+    user_id = await create_user_with_cart(db, token_profile)
     return {"token": create_access_token(user_id)}

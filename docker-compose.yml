@@ -9,6 +9,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    networks:
+      - data
 
   mongo-init:
     image: mongo:7
@@ -17,22 +19,53 @@ services:
         condition: service_healthy
     restart: "no"
     entrypoint: ["bash", "-c", "mongosh mongodb://mongodb:27017 --eval 'try { rs.status().ok } catch(e) { rs.initiate({_id:\"rs0\",members:[{_id:0,host:\"mongodb:27017\"}]}) }'"]
+    networks:
+      - data
 
   backend:
     build: ./backend
     environment:
       MONGODB_URI: mongodb://mongodb:27017/twiggy_genie?replicaSet=rs0
       MONGODB_DB: twiggy_genie
-      JWT_SECRET: ${JWT_SECRET:-development-only-change-me}
+      PRODUCTION: ${PRODUCTION:?Set PRODUCTION in the repository-root .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the repository-root .env}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-30}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.31.250.2,127.0.0.1}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
       GROQ_FALLBACK_MODEL: ${GROQ_FALLBACK_MODEL:-}
+      GROQ_TIMEOUT_SECONDS: ${GROQ_TIMEOUT_SECONDS:-25}
+      GROQ_MAX_RETRIES: ${GROQ_MAX_RETRIES:-3}
+      GROQ_MIN_REQUEST_INTERVAL_SECONDS: ${GROQ_MIN_REQUEST_INTERVAL_SECONDS:-2.1}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS in the repository-root .env}
       MCP_SERVER_URL: http://127.0.0.1:8000/mcp
+      MAX_AGENT_ITERATIONS: ${MAX_AGENT_ITERATIONS:-10}
+      MAX_AGENT_TOOL_CALLS: ${MAX_AGENT_TOOL_CALLS:-20}
+      AGENT_TIMEOUT_SECONDS: ${AGENT_TIMEOUT_SECONDS:-90}
+      AGENT_TOKEN_BUDGET: ${AGENT_TOKEN_BUDGET:-90000}
+      DELIVERY_SPEED_KMPH: ${DELIVERY_SPEED_KMPH:-25}
+      FALLBACK_TRAVEL_MINUTES: ${FALLBACK_TRAVEL_MINUTES:-15}
+      CONFIRMATION_MINUTES: ${CONFIRMATION_MINUTES:-10}
+      ORDER_TRANSITION_SECONDS: ${ORDER_TRANSITION_SECONDS:-60}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --proxy-headers
+      - --forwarded-allow-ips
+      - ${FORWARDED_ALLOW_IPS:-172.31.250.2,127.0.0.1}
     depends_on:
       seed:
         condition: service_completed_successfully
+    networks:
+      - app
+      - data
 
   seed:
     build: ./backend
@@ -45,6 +78,8 @@ services:
     depends_on:
       mongo-init:
         condition: service_completed_successfully
+    networks:
+      - data
 
   worker:
     build: ./backend
@@ -56,13 +91,29 @@ services:
     depends_on:
       seed:
         condition: service_completed_successfully
+    networks:
+      - data
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-}
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:80"
     depends_on:
       - backend
+    networks:
+      app:
+        ipv4_address: ${FRONTEND_PROXY_IP:-172.31.250.2}
 
 volumes:
   mongodb-data:
+
+networks:
+  app:
+    ipam:
+      config:
+        - subnet: ${APP_SUBNET:-172.31.250.0/24}
+  data:
+    internal: true

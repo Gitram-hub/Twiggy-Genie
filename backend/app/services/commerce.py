@@ -163,7 +163,7 @@ class CommerceService:
             if len(items) >= limit:
                 break
         return {"restaurant": public_id(restaurant), "dishes": items, "count": len(items),
-                "offset": offset, "limit": limit}
+                "offset": offset, "limit": limit, "effective_budget": effective_budget}
 
     async def view_cart(self, user_id: str) -> dict:
         cart = await self._get_cart(user_id)

@@ -31,3 +31,10 @@ def test_eggs_aliases_and_unknown_allergen_metadata():
     assert not validate_diet_allergens({"diet": "jain"}, dish)[0]
     assert not validate_diet_allergens({"allergens": ["groundnuts"]}, {**dish, "allergens": ["peanut"]})[0]
     assert not validate_diet_allergens({"allergens": ["peanut"]}, {**dish, "allergens": None})[0]
+
+
+def test_allergen_synonyms_match_catalogue_labels():
+    dish = {"veg_type": "veg", "jain_friendly": True, "allergens": ["dairy", "gluten", "shellfish"]}
+    assert not validate_diet_allergens({"allergens": ["lactose"]}, dish)[0]
+    assert not validate_diet_allergens({"allergens": ["wheat"]}, dish)[0]
+    assert not validate_diet_allergens({"allergens": ["shrimp"]}, dish)[0]

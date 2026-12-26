@@ -90,10 +90,11 @@ async def run(args):
         if args.smoke_only:
             return 0
         return await evaluate_intents.main(SimpleNamespace(
-            base_url=base, output="../evaluation-retest.json" if args.case else "../evaluation-isolated.json",
-            limit=40, case=args.case, stream=bool(args.case),
+            base_url=base,
+            output=f"../evaluation-retest-{db}.json" if args.case else f"../evaluation-isolated-{db}.json",
+            limit=40, case=args.case, stream=bool(args.case or args.stream),
             environment={"database": db, "restaurant_clock_ist": "19:00", "live_groq": True,
-                         "transport": "SSE" if args.case else "JSON"},
+                         "transport": "SSE" if args.case or args.stream else "JSON"},
         ))
     finally:
         server.should_exit = True
@@ -105,4 +106,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--smoke-only", action="store_true")
     parser.add_argument("--case", type=int, choices=range(1, 41), action="append")
+    parser.add_argument("--stream", action="store_true", help="Run selected or all intents over the browser SSE endpoint.")
     raise SystemExit(asyncio.run(run(parser.parse_args())))

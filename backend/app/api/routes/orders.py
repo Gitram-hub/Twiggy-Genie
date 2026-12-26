@@ -9,6 +9,7 @@ from pydantic import BaseModel, StrictBool
 
 from app.core.security import decode_access_token
 from app.api.dependencies import get_current_user
+from app.api.errors import commerce_error
 from app.db.mongodb import get_db
 from app.services.commerce import CommerceService
 
@@ -30,7 +31,7 @@ async def preview_order(user_id: str = Depends(get_current_user)):
     try:
         return await CommerceService(get_db()).preview_order(user_id)
     except (LookupError, ValueError) as exc:
-        return {"code": str(exc).split(":", 1)[0], "message": str(exc)}
+        return commerce_error(exc)
 
 
 @router.post("/api/orders")
@@ -38,7 +39,9 @@ async def place_order(payload: PlaceOrderRequest, user_id: str = Depends(get_cur
     try:
         return await CommerceService(get_db()).place_order(user_id, payload.confirmation_id, payload.high_value_approved)
     except (LookupError, ValueError, PermissionError) as exc:
-        return {"code": str(exc), "message": str(exc)}
+        if isinstance(exc, PermissionError):
+            raise HTTPException(403, "Operation is not permitted.") from exc
+        return commerce_error(exc)
 
 
 @router.get("/api/orders")
@@ -51,7 +54,7 @@ async def track_order(order_id: str, user_id: str = Depends(get_current_user)):
     try:
         return await CommerceService(get_db()).track_order(user_id, order_id)
     except LookupError as exc:
-        return {"code": str(exc), "message": "Order not found"}
+        return commerce_error(exc)
 
 
 @router.post("/api/orders/{order_id}/cancel")
@@ -60,7 +63,7 @@ async def cancel_order(order_id: str, payload: CancelRequest,
     try:
         return await CommerceService(get_db()).cancel_order(user_id, order_id, payload.reason)
     except (LookupError, ValueError) as exc:
-        return {"code": str(exc), "message": str(exc)}
+        return commerce_error(exc)
 
 
 @router.get("/api/orders/{order_id}/events")
@@ -68,7 +71,7 @@ async def order_events(order_id: str, user_id: str = Depends(get_current_user)):
     try:
         return await CommerceService(get_db()).track_order(user_id, order_id)
     except LookupError as exc:
-        return {"code": str(exc), "message": "Order not found"}
+        return commerce_error(exc)
 
 
 @router.get("/api/orders/{order_id}/stream")

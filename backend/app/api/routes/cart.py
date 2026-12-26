@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_current_user
+from app.api.errors import commerce_error
 from app.db.mongodb import get_db
 from app.services.commerce import CommerceService
 
@@ -27,10 +28,8 @@ async def view_cart(user_id: str = Depends(get_current_user)):
 async def add_item(payload: CartItemRequest, user_id: str = Depends(get_current_user)):
     try:
         return await CommerceService(get_db()).add_to_cart(user_id, payload.dish_id, payload.quantity)
-    except ValueError as exc:
-        return {"code": str(exc).split(":", 1)[0], "message": str(exc)}
-    except LookupError as exc:
-        return {"code": str(exc), "message": "Item not found"}
+    except (LookupError, ValueError) as exc:
+        return commerce_error(exc)
 
 
 @router.patch("/api/cart/items/{item_id}")
@@ -38,7 +37,7 @@ async def update_item(item_id: str, payload: CartItemUpdate, user_id: str = Depe
     try:
         return await CommerceService(get_db()).update_cart_item(user_id, item_id, payload.quantity)
     except (LookupError, ValueError) as exc:
-        return {"code": str(exc), "message": str(exc)}
+        return commerce_error(exc)
 
 
 @router.delete("/api/cart/items/{item_id}")
@@ -46,9 +45,9 @@ async def remove_item(item_id: str, user_id: str = Depends(get_current_user)):
     try:
         return await CommerceService(get_db()).remove_cart_item(user_id, item_id)
     except LookupError as exc:
-        return {"code": str(exc), "message": "Item not found"}
+        return commerce_error(exc)
     except ValueError as exc:
-        return {"code": str(exc), "message": "Cart changed. Refresh and try again."}
+        return commerce_error(exc)
 
 
 @router.delete("/api/cart")
