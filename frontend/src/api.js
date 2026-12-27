@@ -1,8 +1,4 @@
-// Vite can select another port when the backend's allowed origin is occupied.
-const alternatePort = import.meta.env.DEV && window.location.port !== "5173";
-const base =
-  import.meta.env.VITE_API_URL ||
-  (alternatePort ? "" : "http://localhost:8000");
+const base = import.meta.env.VITE_API_URL || "";
 export const key = "twiggy-account-token";
 export function client(token, expire) {
   return async (path, method = "GET", body, signal, onEvent) => {
