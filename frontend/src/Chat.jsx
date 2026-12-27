@@ -27,7 +27,7 @@ import {
   Check,
 } from "lucide-react";
 import { Cart, Tracking, Checkout } from "./Commerce";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 const prompts = [
   [Flame, "Find spicy vegetarian food under ₹300"],
   [Salad, "Order two chicken biryanis"],
@@ -227,6 +227,11 @@ function Bubble({ message: m, send, busy }) {
 }
 export default function Chat({ api, user, logout, notice }) {
   const storage = "twiggy-history-" + user.email;
+  const cache = useQueryClient();
+  const dialog = useRef();
+  const [target, selectTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [history, save] = useState(() => {
     try {
       return JSON.parse(sessionStorage.getItem(storage)) || [];
@@ -320,7 +325,7 @@ export default function Chat({ api, user, logout, notice }) {
   }
   useEffect(() => {
     function escape(e) {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !dialog.current.open) {
         close();
         show("");
         list(false);
@@ -337,6 +342,32 @@ export default function Chat({ api, user, logout, notice }) {
     close();
     jump(false);
     field.current.focus();
+  }
+  function saveHistory(all) {
+    save(all);
+    try {
+      sessionStorage.setItem(storage, JSON.stringify(all));
+    } catch {
+      warn("History storage full. New chats may disappear on refresh.");
+    }
+  }
+  async function deleteConversation() {
+    if (!target || deleting || busy) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await api("agent/conversations/" + encodeURIComponent(target.id), "DELETE");
+      await cache.cancelQueries({ queryKey: ["conversations"] });
+      const remaining = (items) => items?.filter((t) => t.id !== target.id);
+      cache.setQueryData(["conversations"], remaining);
+      saveHistory(remaining(history));
+      dialog.current.close();
+      if (thread.id === target.id) switchTo(blank());
+    } catch (e) {
+      setDeleteError(e.message);
+    } finally {
+      setDeleting(false);
+    }
   }
   async function update(id, n) {
     if (busy) return;
@@ -491,12 +522,7 @@ export default function Chat({ api, user, logout, notice }) {
             0,
             40,
           );
-          save(all);
-          try {
-            sessionStorage.setItem(storage, JSON.stringify(all));
-          } catch {
-            warn("History storage full. New chats may disappear on refresh.");
-          }
+          saveHistory(all);
         }
         write("");
         lock(false);
@@ -523,6 +549,26 @@ export default function Chat({ api, user, logout, notice }) {
   ];
   return (
     <main className="desk">
+      <dialog
+        ref={dialog}
+        className="delete-dialog"
+        aria-labelledby="delete-title"
+        onCancel={(e) => deleting && e.preventDefault()}
+        onClose={() => selectTarget(null)}
+      >
+        <h3 id="delete-title">Delete conversation?</h3>
+        <p className="truncate">{target?.messages[0].text}</p>
+        <p>This will permanently delete all messages in this conversation.</p>
+        {deleteError && <p role="alert">{deleteError}</p>}
+        <div className="row">
+          <button disabled={deleting} onClick={() => dialog.current.close()}>
+            Cancel
+          </button>
+          <button disabled={deleting} onClick={deleteConversation}>
+            {deleting ? "Deleting…" : "Delete"}
+          </button>
+        </div>
+      </dialog>
       {(rail || recent || panel) && (
         <button
           aria-label="Dismiss drawer"
@@ -598,16 +644,28 @@ export default function Chat({ api, user, logout, notice }) {
               ),
             )
             .map((t) => (
-              <button
-                key={t.id}
-                disabled={busy}
-                className={thread.id === t.id ? "active" : ""}
-                onClick={() => switchTo(t)}
-              >
-                <b>{t.messages[0].text}</b>
-                <span>{t.messages.at(-1).text}</span>
-                <small>{new Date(updated(t)).toLocaleString()}</small>
-              </button>
+              <div key={t.id} className="conversation">
+                <button
+                  disabled={busy}
+                  className={thread.id === t.id ? "active" : ""}
+                  onClick={() => switchTo(t)}
+                >
+                  <b>{t.messages[0].text}</b>
+                  <span>{t.messages.at(-1).text}</span>
+                  <small>{new Date(updated(t)).toLocaleString()}</small>
+                </button>
+                <button
+                  disabled={busy}
+                  aria-label={"Delete conversation: " + t.messages[0].text}
+                  onClick={() => {
+                    selectTarget(t);
+                    setDeleteError("");
+                    dialog.current.showModal();
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
             ))}
         </aside>
       )}

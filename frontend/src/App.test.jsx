@@ -103,6 +103,42 @@ test("protected route, login, refresh and logout", async () => {
   expect(localStorage.getItem(key)).toBeNull();
   expect(sessionStorage.getItem("twiggy-history-test")).toBeNull();
 });
+test("cancel, retry and delete the active conversation from both histories", async () => {
+  const saved = {
+    id: "saved",
+    updated: new Date().toISOString(),
+    messages: [{ mine: true, text: "Dinner" }, { text: "Soup" }],
+  };
+  const storage = "twiggy-history-" + profile.email;
+  sessionStorage.setItem(storage, JSON.stringify([saved]));
+  const remove = vi.fn()
+    .mockResolvedValueOnce(Response.json({ detail: "Try again" }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ deleted: true }));
+  vi.stubGlobal("fetch", async (url, options) => {
+    if (url.endsWith("/profile")) return Response.json(profile);
+    if (url.endsWith("/conversations")) return Response.json([saved]);
+    return remove(url, options);
+  });
+  start("/chat", true);
+  const cross = await screen.findByLabelText("Delete conversation: Dinner");
+  const dialog = document.querySelector("dialog");
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+  fireEvent.click(cross);
+  click("Cancel");
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(cross);
+  click("Delete");
+  await screen.findByText("Try again");
+  expect(sessionStorage.getItem(storage)).toContain("saved");
+  click("Delete");
+  await screen.findByText("craving");
+  expect(remove).toHaveBeenCalledWith("/api/agent/conversations/saved",
+    expect.objectContaining({ method: "DELETE", headers: { Authorization: "Bearer " + token } }),
+  );
+  expect(screen.queryByLabelText("Delete conversation: Dinner")).toBeNull();
+  expect(JSON.parse(sessionStorage.getItem(storage))).toEqual([]);
+});
 test("resume a server conversation and render only returned menu matches", async () => {
   const saved = {
     id: "saved",

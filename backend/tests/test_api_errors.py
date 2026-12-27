@@ -3,10 +3,34 @@ from types import SimpleNamespace
 
 import pytest
 
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
-from app.api.routes import auth, cart, orders
+from app.api.routes import agent, auth, cart, orders
 from app.api.routes.cart import CartItemRequest
+
+
+def test_delete_conversation_requires_owner(monkeypatch):
+    app = FastAPI()
+    app.include_router(agent.router)
+    sessions = {("saved", "owner"): {"turns": [[{"content": "Dinner"}]]}}
+
+    async def delete_one(query):
+        removed = sessions.pop((query["_id"], query["user_id"]), None)
+        return SimpleNamespace(deleted_count=int(removed is not None))
+
+    collection = SimpleNamespace(delete_one=delete_one)
+    monkeypatch.setattr(agent, "get_db", lambda: SimpleNamespace(conversation_sessions=collection))
+    path = "/api/agent/conversations/saved"
+    with TestClient(app) as client:
+        assert client.delete(path).status_code == 401
+        app.dependency_overrides[agent.get_current_user] = lambda: "other"
+        assert client.delete(path).status_code == 404
+        assert sessions
+        app.dependency_overrides[agent.get_current_user] = lambda: "owner"
+        assert client.delete(path).json() == {"deleted": True}
+        assert not sessions
+        assert client.delete(path).status_code == 404
 
 
 @pytest.mark.asyncio

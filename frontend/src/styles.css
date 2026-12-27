@@ -454,10 +454,52 @@ select,
 .desk .outline {
   padding: 12px;
 }
-.recent > button:not(.primary) {
+.conversation {
+  position: relative;
+  min-width: 0;
+}
+.conversation > button:first-child {
   display: block;
+  width: 100%;
   text-align: left;
-  padding: 12px;
+  padding: 12px 38px 12px 12px;
+}
+.conversation > button:last-child {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  width: 36px;
+}
+@media (hover: hover) {
+  .conversation:not(:hover, :focus-within) > button:not(.active) + button {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.delete-dialog {
+  margin: auto;
+  width: min(390px, 92vw);
+  border-radius: 18px;
+  padding: 20px;
+}
+.delete-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+.delete-dialog p {
+  margin-bottom: 12px;
+}
+.delete-dialog .row {
+  display: flex;
+  justify-content: flex-end;
+}
+.delete-dialog button:last-child {
+  background: var(--red);
+  color: white;
+  padding-inline: 16px;
+}
+.delete-dialog [role="alert"],
+.conversation > button:last-child:hover {
+  color: var(--red);
 }
 .recent button span,
 .recent button b,

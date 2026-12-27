@@ -51,6 +51,16 @@ async def conversations(user_id: str = Depends(get_current_user)):
     return history
 
 
+@router.delete("/api/agent/conversations/{session_id}")
+async def delete_conversation(session_id: str, user_id: str = Depends(get_current_user)):
+    result = await get_db().conversation_sessions.delete_one(
+        {"_id": session_id, "user_id": user_id}
+    )
+    if not result.deleted_count:
+        raise HTTPException(404, "Conversation not found")
+    return {"deleted": True}
+
+
 @router.post("/api/agent/chat")
 async def chat(
     payload: ChatRequest,
