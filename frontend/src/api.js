@@ -1,10 +1,9 @@
-const base = import.meta.env.VITE_API_URL || "";
 export const key = "twiggy-account-token";
 export function client(token, expire) {
   return async (path, method = "GET", body, signal, onEvent) => {
     const timeout = AbortSignal.timeout(onEvent ? 180000 : 25000);
     try {
-      const res = await fetch(base + "/api/" + path, {
+      const res = await fetch("/api/" + path, {
         method,
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers: {
